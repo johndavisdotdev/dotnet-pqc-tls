@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.Security.Cryptography.Pkcs" />
+        <InternalsVisibleTo Include="PqcCrypto" />
+        <InternalsVisibleTo Include="PqcCrypto.Tests" />
+    </ItemGroup>
+
+    <!-- IRandom, SecureRandomWrapper and PemHelper. -->
+    <ItemGroup>
+        <ProjectReference Include="..\PqcCrypto.SQISign\PqcCrypto.SQISign.csproj" />
+    </ItemGroup>
+
+    <!-- The native libraries (libpqcqruov_*), built by CMake and copied to this and every referencing project's output. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\native\qruov\QRUOV.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    </ItemGroup>
+
+</Project>

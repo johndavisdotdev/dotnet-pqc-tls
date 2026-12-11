@@ -1,0 +1,25 @@
+[package]
+name = "mlkem_shim"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pqcmlkem"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# hazmat: encapsulate_deterministic, so the caller (.NET RandomNumberGenerator) supplies the encapsulation randomness.
+ml-kem = { version = "0.3.7", default-features = false, features = ["hazmat"] }
+zeroize = "1"
+
+[dev-dependencies]
+# An independent ML-KEM implementation to check interoperability against.
+aws-lc-rs = "1"
+
+# ML-KEM is slow unoptimised, and the Debug solution build uses the dev profile.
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+debug = "line-tables-only"

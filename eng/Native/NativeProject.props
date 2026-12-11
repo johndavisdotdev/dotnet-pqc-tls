@@ -1,0 +1,21 @@
+<!-- Shared by the custom native project types: platform facts. Imported by CMake.props and Cargo.props. -->
+<Project>
+
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">obj\</BaseIntermediateOutputPath>
+    <!-- Backward compatibility with the CMake-only switch. -->
+    <SkipNativeBuild Condition="'$(SkipNativeBuild)' == '' and '$(SkipCMakeBuild)' == 'true'">true</SkipNativeBuild>
+
+    <_NativeOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_NativeOS>
+    <_NativeOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_NativeOS>
+    <_NativeOS Condition="'$(_NativeOS)' == ''">linux</_NativeOS>
+    <NativeRuntimeIdentifier Condition="'$(NativeRuntimeIdentifier)' == ''">$(_NativeOS)-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</NativeRuntimeIdentifier>
+
+    <NativeLibraryPrefix Condition="'$(_NativeOS)' != 'win'">lib</NativeLibraryPrefix>
+    <NativeLibraryExtension Condition="'$(_NativeOS)' == 'win'">.dll</NativeLibraryExtension>
+    <NativeLibraryExtension Condition="'$(_NativeOS)' == 'osx'">.dylib</NativeLibraryExtension>
+    <NativeLibraryExtension Condition="'$(_NativeOS)' == 'linux'">.so</NativeLibraryExtension>
+  </PropertyGroup>
+
+</Project>

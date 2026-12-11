@@ -1,0 +1,22 @@
+{
+  "title": "should presign a URL with SHA512",
+  "description": "Generated with escher-js 4.0.3 (independent of Escher.Net).",
+  "request": {
+    "url": "https://files.example.com/report.pdf?version=2",
+    "expires": "3600"
+  },
+  "config": {
+    "vendorKey": "Escher",
+    "algoPrefix": "ESR",
+    "credentialScope": "eu-vienna/escher-net/escher_request",
+    "accessKeyId": "kat-key",
+    "apiSecret": "kat-secret-0123456789",
+    "authHeaderName": "X-Escher-Auth",
+    "dateHeaderName": "X-Escher-Date",
+    "date": "2026-12-10T07:10:00.000Z",
+    "hashAlgo": "SHA512"
+  },
+  "expected": {
+    "url": "https://files.example.com/report.pdf?version=2&X-Escher-Algorithm=ESR-HMAC-SHA512&X-Escher-Credentials=kat-key%2F20261210%2Feu-vienna%2Fescher-net%2Fescher_request&X-Escher-Date=20261210T071000Z&X-Escher-Expires=3600&X-Escher-SignedHeaders=host&X-Escher-Signature=bd614208586c686e1504c02d2c3c50fb13fc5b7d7cd2ad58925b53632c36bcacf907afa4006133b147deb57c697a375de0f4678ac58479f52c9e7935ff08976a"
+  }
+}

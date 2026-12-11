@@ -1,0 +1,36 @@
+<!--
+  CMake project type (.cmakeproj), part 1 of 2: import at the top of the project file.
+
+  A .cmakeproj is a plain (non-SDK) MSBuild project that configures and builds a CMake tree and exposes the
+  native files it produces through the ProjectReference protocol, so an SDK project can consume them with:
+
+    <ProjectReference Include="path/to/X.cmakeproj" ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true" />
+
+  The listed CMakeOutput files are then copied to the output (and publish) directory of that project and of
+  every project that references it, like CopyToOutputDirectory content.
+
+  The project sets, between the two imports:
+    CMakeSourceDirectory   directory holding the top-level CMakeLists.txt (default: the project directory)
+    CMakeOutputDirectory   where the CMake build puts the finished files (used for CMakeOutput paths)
+    @(CMakeDefine)         cache entries passed as -D<Identity>=<Value>
+    @(CMakeOutput)         the files the build must produce; listed explicitly, not with wildcards, so they
+                           exist as items before the first build creates them
+  Optional: CMakeBuildType (default Release, independent of the solution Configuration), CMakeGenerator,
+  CMakeExecutable, CMakeBuildDirectory. Pass -p:SkipNativeBuild=true to use prebuilt outputs.
+
+  Directory.Build.props/targets are not imported: this project type does not use Microsoft.Common.props.
+-->
+<Project>
+
+  <Import Project="..\Native\NativeProject.props" />
+
+  <PropertyGroup>
+    <CMakeExecutable Condition="'$(CMakeExecutable)' == ''">cmake</CMakeExecutable>
+    <!-- Native crypto is unusably slow unoptimised, so a Debug solution build still builds Release native code. -->
+    <CMakeBuildType Condition="'$(CMakeBuildType)' == ''">Release</CMakeBuildType>
+    <!-- Kept for existing project files. -->
+    <CMakeRuntimeIdentifier>$(NativeRuntimeIdentifier)</CMakeRuntimeIdentifier>
+  </PropertyGroup>
+
+</Project>

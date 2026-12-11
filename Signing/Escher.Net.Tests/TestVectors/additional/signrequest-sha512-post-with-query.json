@@ -1,0 +1,75 @@
+{
+  "title": "should sign a POST request with SHA512",
+  "description": "Generated with escher-js 4.0.3 (independent of Escher.Net).",
+  "headersToSign": [
+    "content-type",
+    "host",
+    "x-escher-date"
+  ],
+  "request": {
+    "method": "POST",
+    "url": "/api/items?b=2&a=1&a=0",
+    "headers": [
+      [
+        "Host",
+        "api.example.com"
+      ],
+      [
+        "X-Escher-Date",
+        "20261210T071000Z"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "X-Unsigned",
+        "not part of the signature"
+      ]
+    ],
+    "body": "{\"name\":\"árvíztűrő ❤\"}"
+  },
+  "config": {
+    "vendorKey": "Escher",
+    "algoPrefix": "ESR",
+    "credentialScope": "eu-vienna/escher-net/escher_request",
+    "accessKeyId": "kat-key",
+    "apiSecret": "kat-secret-0123456789",
+    "authHeaderName": "X-Escher-Auth",
+    "dateHeaderName": "X-Escher-Date",
+    "date": "2026-12-10T07:10:00.000Z",
+    "hashAlgo": "SHA512"
+  },
+  "expected": {
+    "request": {
+      "method": "POST",
+      "url": "/api/items?b=2&a=1&a=0",
+      "headers": [
+        [
+          "Host",
+          "api.example.com"
+        ],
+        [
+          "X-Escher-Date",
+          "20261210T071000Z"
+        ],
+        [
+          "Content-Type",
+          "application/json"
+        ],
+        [
+          "X-Unsigned",
+          "not part of the signature"
+        ],
+        [
+          "x-escher-auth",
+          "ESR-HMAC-SHA512 Credential=kat-key/20261210/eu-vienna/escher-net/escher_request, SignedHeaders=content-type;host;x-escher-date, Signature=57e7bc3818cd81e69765f9e648be6ab85da08f1fd02c95cae0e3de5616638298d4e91538fe586721dc7917108dbc1951827d8578a763d8fed94d9beeb93ea44d"
+        ]
+      ],
+      "body": "{\"name\":\"árvíztűrő ❤\"}"
+    },
+    "canonicalizedRequest": "POST\n/api/items\na=0&a=1&b=2\ncontent-type:application/json\nhost:api.example.com\nx-escher-date:20261210T071000Z\n\ncontent-type;host;x-escher-date\na4db08766e73b1599feb2194fb795745ff5cd95af5a721c40b951b8a0a828ede416659bf922373f07a449aa76182a4f9b28259d707dc1a2c564059e37916df3c",
+    "stringToSign": "ESR-HMAC-SHA512\n20261210T071000Z\n20261210/eu-vienna/escher-net/escher_request\na8733e08da5edeedb0552f331e0dad9f875b08b2756c8953400ad658c065c7bc5561f5ddd6f24693cfe75d5c85c846cb449bd21710b2564b7c67e48fc1547001",
+    "authHeader": "ESR-HMAC-SHA512 Credential=kat-key/20261210/eu-vienna/escher-net/escher_request, SignedHeaders=content-type;host;x-escher-date, Signature=57e7bc3818cd81e69765f9e648be6ab85da08f1fd02c95cae0e3de5616638298d4e91538fe586721dc7917108dbc1951827d8578a763d8fed94d9beeb93ea44d"
+  }
+}

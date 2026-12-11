@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Escher.Net.Server\Escher.Net.Server.csproj" />
+    <ProjectReference Include="..\Escher.Net\Escher.Net.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Official language-independent vectors from https://github.com/emartech/escher-test-suite (MIT, see TestVectors/LICENSE). -->
+    <None Include="TestVectors\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

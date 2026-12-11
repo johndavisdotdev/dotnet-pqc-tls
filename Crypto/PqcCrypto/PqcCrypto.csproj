@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.Security.Cryptography.Pkcs" />
+        <InternalsVisibleTo Include="PqcCrypto.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\PqcCrypto.SQISign\PqcCrypto.SQISign.csproj" />
+      <ProjectReference Include="..\PqcCrypto.QRUOV\PqcCrypto.QRUOV.csproj" />
+    </ItemGroup>
+
+    <!-- The ML-KEM native library (libpqcmlkem, Rust), built by Cargo and copied to this and every referencing project's
+         output. System.Security.Cryptography.MLKem is not available on Apple platforms (and needs OpenSSL 3.5 on Linux),
+         so ML-KEM keys are PqcMLKem instances backed by this library everywhere. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\native\mlkem\MLKem.cargoproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    </ItemGroup>
+
+</Project>

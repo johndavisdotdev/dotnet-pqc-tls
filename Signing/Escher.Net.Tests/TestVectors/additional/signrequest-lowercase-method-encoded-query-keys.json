@@ -1,0 +1,58 @@
+{
+  "title": "should uppercase the method and encode query keys",
+  "description": "Generated with escher-js 4.0.3 (independent of Escher.Net).",
+  "headersToSign": [
+    "host",
+    "x-escher-date"
+  ],
+  "request": {
+    "method": "get",
+    "url": "/path/to/resource?%C3%A1=1&b%20c=2&k%2Fx=3&a=x&%C3%A9mpty=",
+    "headers": [
+      [
+        "Host",
+        "api.example.com"
+      ],
+      [
+        "X-Escher-Date",
+        "20261210T071000Z"
+      ]
+    ],
+    "body": ""
+  },
+  "config": {
+    "vendorKey": "Escher",
+    "algoPrefix": "ESR",
+    "credentialScope": "eu-vienna/escher-net/escher_request",
+    "accessKeyId": "kat-key",
+    "apiSecret": "kat-secret-0123456789",
+    "authHeaderName": "X-Escher-Auth",
+    "dateHeaderName": "X-Escher-Date",
+    "date": "2026-12-10T07:10:00.000Z",
+    "hashAlgo": "SHA256"
+  },
+  "expected": {
+    "request": {
+      "method": "get",
+      "url": "/path/to/resource?%C3%A1=1&b%20c=2&k%2Fx=3&a=x&%C3%A9mpty=",
+      "headers": [
+        [
+          "Host",
+          "api.example.com"
+        ],
+        [
+          "X-Escher-Date",
+          "20261210T071000Z"
+        ],
+        [
+          "x-escher-auth",
+          "ESR-HMAC-SHA256 Credential=kat-key/20261210/eu-vienna/escher-net/escher_request, SignedHeaders=host;x-escher-date, Signature=ac495464e15b966c40e4caf50ddb0003500a270503f569633cc25832ec3e81eb"
+        ]
+      ],
+      "body": ""
+    },
+    "canonicalizedRequest": "GET\n/path/to/resource\n%C3%A1=1&%C3%A9mpty=&a=x&b%20c=2&k%2Fx=3\nhost:api.example.com\nx-escher-date:20261210T071000Z\n\nhost;x-escher-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stringToSign": "ESR-HMAC-SHA256\n20261210T071000Z\n20261210/eu-vienna/escher-net/escher_request\n2353d2cc6237c581632506d6a65ad1682dc58b0bb48c0d54463ea009333630ec",
+    "authHeader": "ESR-HMAC-SHA256 Credential=kat-key/20261210/eu-vienna/escher-net/escher_request, SignedHeaders=host;x-escher-date, Signature=ac495464e15b966c40e4caf50ddb0003500a270503f569633cc25832ec3e81eb"
+  }
+}

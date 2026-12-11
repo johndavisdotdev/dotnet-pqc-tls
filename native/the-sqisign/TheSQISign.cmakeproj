@@ -1,0 +1,31 @@
+<!--
+  Builds the-sqisign (vendored in this directory) into one shared library per SQIsign parameter set, through the
+  C shim in ../../Crypto/PqcCrypto.SQISign/native. Consumed by PqcCrypto.SQISign.csproj; see ../../eng/CMake/CMake.props.
+
+  Needs CMake 3.13+ and a C99 compiler on PATH.
+    -p:SQISignNativeBuildType=ref|opt|broadwell|arm64   SQIsign implementation (default: ref)
+    -p:SkipNativeBuild=true                             use libraries already in $(CMakeOutputDirectory)
+-->
+<Project DefaultTargets="Build">
+
+  <Import Project="..\..\eng\CMake\CMake.props" />
+
+  <PropertyGroup>
+    <CMakeSourceDirectory>..\..\Crypto\PqcCrypto.SQISign\native\</CMakeSourceDirectory>
+    <CMakeOutputDirectory>..\..\artifacts\native\$(CMakeRuntimeIdentifier)\</CMakeOutputDirectory>
+    <SQISignNativeBuildType Condition="'$(SQISignNativeBuildType)' == ''">ref</SQISignNativeBuildType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CMakeDefine Include="SQISIGN_SOURCE_DIR" Value="$(MSBuildThisFileDirectory.TrimEnd('\/'))" />
+    <CMakeDefine Include="SQISIGN_BUILD_TYPE" Value="$(SQISignNativeBuildType)" />
+    <CMakeDefine Include="PQC_SQISIGN_OUTPUT_DIR" Value="$(CMakeOutputDirectory.TrimEnd('\/'))" />
+
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcsqisign_p324_3$(NativeLibraryExtension)" />
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcsqisign_p500_27$(NativeLibraryExtension)" />
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcsqisign_p664_17$(NativeLibraryExtension)" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\CMake\CMake.targets" />
+
+</Project>

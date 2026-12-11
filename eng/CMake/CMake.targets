@@ -1,0 +1,63 @@
+<!-- CMake project type (.cmakeproj), part 2 of 2: import at the bottom of the project file. See CMake.props. -->
+<Project>
+
+  <PropertyGroup>
+    <CMakeSourceDirectory Condition="'$(CMakeSourceDirectory)' == ''">$(MSBuildProjectDirectory)</CMakeSourceDirectory>
+    <CMakeSourceDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CMakeSourceDirectory)'))</CMakeSourceDirectory>
+    <CMakeBuildDirectory Condition="'$(CMakeBuildDirectory)' == ''">$(BaseIntermediateOutputPath)cmake\$(CMakeRuntimeIdentifier)\$(CMakeBuildType)\</CMakeBuildDirectory>
+    <CMakeBuildDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CMakeBuildDirectory)'))</CMakeBuildDirectory>
+    <CMakeOutputDirectory Condition="'$(CMakeOutputDirectory)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CMakeOutputDirectory)'))</CMakeOutputDirectory>
+
+    <_CMakeArgsFile>$(CMakeBuildDirectory)msbuild-configure.args</_CMakeArgsFile>
+    <_CMakeConfiguredStamp>$(CMakeBuildDirectory)msbuild-configure.done</_CMakeConfiguredStamp>
+
+    <NativeBuildDependsOn>CMakeConfigure;CMakeBuild</NativeBuildDependsOn>
+    <NativeCleanDependsOn>_CMakeClean</NativeCleanDependsOn>
+  </PropertyGroup>
+
+  <!-- ===================================================================== CMake -->
+
+  <Target Name="_CMakeWriteConfigureArgs" Condition="'$(SkipNativeBuild)' != 'true'">
+    <Error Condition="!Exists('$(CMakeSourceDirectory)CMakeLists.txt')" Text="No CMakeLists.txt in $(CMakeSourceDirectory)." />
+    <ItemGroup>
+      <_CMakeConfigureArg Include="-S &quot;$(CMakeSourceDirectory.TrimEnd('\/'))&quot;" />
+      <_CMakeConfigureArg Include="-B &quot;$(CMakeBuildDirectory.TrimEnd('\/'))&quot;" />
+      <_CMakeConfigureArg Include="-G &quot;$(CMakeGenerator)&quot;" Condition="'$(CMakeGenerator)' != ''" />
+      <_CMakeConfigureArg Include="-DCMAKE_BUILD_TYPE=$(CMakeBuildType)" />
+      <_CMakeConfigureArg Include="@(CMakeDefine->'-D%(Identity)=&quot;%(Value)&quot;')" />
+    </ItemGroup>
+    <MakeDir Directories="$(CMakeBuildDirectory)" />
+    <!-- Rewritten only when the arguments change, so a changed define or build type re-runs configure below. -->
+    <WriteLinesToFile File="$(_CMakeArgsFile)" Lines="@(_CMakeConfigureArg)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!--
+    Runs when the build tree is new or the configure arguments changed. Edits to CMakeLists.txt files need no
+    MSBuild tracking: the CMake build step re-runs configure itself when they change.
+  -->
+  <Target Name="CMakeConfigure"
+          DependsOnTargets="_CMakeWriteConfigureArgs"
+          Condition="'$(SkipNativeBuild)' != 'true'"
+          Inputs="$(_CMakeArgsFile)"
+          Outputs="$(_CMakeConfiguredStamp)">
+    <Exec Command="&quot;$(CMakeExecutable)&quot; @(_CMakeConfigureArg, ' ')" />
+    <Touch Files="$(_CMakeConfiguredStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <!-- Always invoked: CMake's own dependency tracking decides what to rebuild, and a no-op build is fast. -->
+  <Target Name="CMakeBuild" DependsOnTargets="CMakeConfigure">
+    <Exec Condition="'$(SkipNativeBuild)' != 'true'"
+          Command="&quot;$(CMakeExecutable)&quot; --build &quot;$(CMakeBuildDirectory.TrimEnd('\/'))&quot; --config $(CMakeBuildType) --parallel" />
+  </Target>
+
+  <ItemGroup>
+    <NativeOutput Include="@(CMakeOutput)" />
+  </ItemGroup>
+
+  <Target Name="_CMakeClean">
+    <RemoveDir Directories="$(CMakeBuildDirectory)" />
+  </Target>
+
+  <Import Project="..\Native\NativeProject.targets" />
+
+</Project>

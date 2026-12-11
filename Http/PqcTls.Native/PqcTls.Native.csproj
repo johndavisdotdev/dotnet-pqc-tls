@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <RootNamespace>PqcTls.Native</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- libpqctls (Rust, tls_shim) and the signature libraries it loads (libpqcsqisign_*, libpqcqruov_*): built by
+             these projects and copied next to the application. -->
+        <ProjectReference Include="..\..\native\tls_shim\TlsShim.cargoproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+        <ProjectReference Include="..\..\native\the-sqisign\TheSQISign.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+        <ProjectReference Include="..\..\native\qruov\QRUOV.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    </ItemGroup>
+
+</Project>

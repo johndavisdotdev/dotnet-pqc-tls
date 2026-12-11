@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Escher.Net</RootNamespace>
+    <Description>Escher HTTP request signing (escherauth.io): request signing, URL presigning and signature verification.</Description>
+    <PackageTags>escher;hmac;request-signing;sigv4;authentication</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Escher.Net.Tests" />
+  </ItemGroup>
+
+</Project>

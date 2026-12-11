@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\PqcTls.Native\PqcTls.Native.csproj" />
+      <ProjectReference Include="..\..\Crypto\PqcCrypto\PqcCrypto.csproj" />
+    </ItemGroup>
+
+</Project>

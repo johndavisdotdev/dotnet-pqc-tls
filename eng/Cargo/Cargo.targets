@@ -1,0 +1,43 @@
+<!-- Cargo project type (.cargoproj), part 2 of 2: import at the bottom of the project file. See Cargo.props. -->
+<Project>
+
+  <PropertyGroup>
+    <CargoManifestPath Condition="'$(CargoManifestPath)' == ''">$(MSBuildProjectDirectory)\Cargo.toml</CargoManifestPath>
+    <CargoManifestPath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(CargoManifestPath)'))</CargoManifestPath>
+    <CargoTargetDirectory Condition="'$(CargoTargetDirectory)' == ''">$([System.IO.Path]::GetDirectoryName('$(CargoManifestPath)'))\target\</CargoTargetDirectory>
+    <CargoTargetDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CargoTargetDirectory)'))</CargoTargetDirectory>
+    <!-- Cargo names the output directory after the profile, except that the dev profile builds into debug/. -->
+    <CargoProfileDirectory Condition="'$(CargoProfile)' == 'dev'">debug</CargoProfileDirectory>
+    <CargoProfileDirectory Condition="'$(CargoProfile)' != 'dev'">$(CargoProfile)</CargoProfileDirectory>
+    <CargoOutputDirectory>$(CargoTargetDirectory)$(CargoProfileDirectory)\</CargoOutputDirectory>
+    <CargoLocked Condition="'$(CargoLocked)' == '' and Exists('$([System.IO.Path]::GetDirectoryName($(CargoManifestPath)))\Cargo.lock')">true</CargoLocked>
+
+    <_CargoCommonArgs>--manifest-path &quot;$(CargoManifestPath)&quot; --target-dir &quot;$(CargoTargetDirectory.TrimEnd('\/'))&quot; --profile $(CargoProfile)</_CargoCommonArgs>
+    <_CargoBuildArgs>$(_CargoCommonArgs) -p $(CargoPackage) --lib</_CargoBuildArgs>
+    <_CargoBuildArgs Condition="'$(CargoFeatures)' != ''">$(_CargoBuildArgs) --features &quot;$(CargoFeatures)&quot;</_CargoBuildArgs>
+    <_CargoBuildArgs Condition="'$(CargoLocked)' == 'true'">$(_CargoBuildArgs) --locked</_CargoBuildArgs>
+
+    <NativeBuildDependsOn>CargoBuild</NativeBuildDependsOn>
+    <NativeCleanDependsOn>CargoClean</NativeCleanDependsOn>
+    <!-- 'cargo clean -p' removes the package's own outputs, including the libraries. -->
+    <NativeCleanDeletesOutputs>false</NativeCleanDeletesOutputs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NativeOutput Include="@(CargoLibrary->'$(CargoOutputDirectory)$(NativeLibraryPrefix)%(Identity)$(NativeLibraryExtension)')" />
+  </ItemGroup>
+
+  <Target Name="CargoBuild">
+    <Error Condition="'$(CargoPackage)' == ''" Text="Set CargoPackage to the [package] name in $(CargoManifestPath)." />
+    <Error Condition="!Exists('$(CargoManifestPath)')" Text="Cargo manifest not found: $(CargoManifestPath)." />
+    <Exec Condition="'$(SkipNativeBuild)' != 'true'" Command="&quot;$(CargoExecutable)&quot; build $(_CargoBuildArgs)" />
+  </Target>
+
+  <Target Name="CargoClean">
+    <Exec Condition="Exists('$(CargoTargetDirectory)')"
+          Command="&quot;$(CargoExecutable)&quot; clean $(_CargoCommonArgs) -p $(CargoPackage)" />
+  </Target>
+
+  <Import Project="..\Native\NativeProject.targets" />
+
+</Project>

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+option csharp_namespace = "PqcHttp.Tests.Grpc";
+
+package pqchttp.tests;
+
+service Echo {
+  rpc Unary (EchoMessage) returns (EchoMessage);
+  rpc ServerStream (StreamRequest) returns (stream EchoMessage);
+  rpc Duplex (stream EchoMessage) returns (stream EchoMessage);
+  // Fails with the requested status, a message and custom trailer metadata.
+  rpc Fail (FailRequest) returns (EchoMessage);
+}
+
+message EchoMessage {
+  string text = 1;
+  bytes payload = 2;
+}
+
+message StreamRequest {
+  string text = 1;
+  int32 count = 2;
+}
+
+message FailRequest {
+  int32 status_code = 1;
+  string detail = 2;
+}

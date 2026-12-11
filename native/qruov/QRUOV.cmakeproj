@@ -1,0 +1,32 @@
+<!--
+  Builds QR-UOV (vendored in this directory) into one shared library per parameter set, through the C shim in
+  ../../Crypto/PqcCrypto.QRUOV/native. Consumed by PqcCrypto.QRUOV.csproj and PqcTls.Native.csproj; see
+  ../../eng/CMake/CMake.props.
+
+  Needs CMake 3.13+ and a C11 compiler on PATH (GCC or Clang: the code uses variable-length arrays).
+    -p:QRUOVImplementation=opt|ref   QR-UOV implementation (default: opt)
+    -p:SkipNativeBuild=true          use libraries already in $(CMakeOutputDirectory)
+-->
+<Project DefaultTargets="Build">
+
+  <Import Project="..\..\eng\CMake\CMake.props" />
+
+  <PropertyGroup>
+    <CMakeSourceDirectory>..\..\Crypto\PqcCrypto.QRUOV\native\</CMakeSourceDirectory>
+    <CMakeOutputDirectory>..\..\artifacts\native\$(CMakeRuntimeIdentifier)\</CMakeOutputDirectory>
+    <QRUOVImplementation Condition="'$(QRUOVImplementation)' == ''">opt</QRUOVImplementation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CMakeDefine Include="QRUOV_SOURCE_DIR" Value="$(MSBuildThisFileDirectory.TrimEnd('\/'))" />
+    <CMakeDefine Include="QRUOV_IMPLEMENTATION" Value="$(QRUOVImplementation)" />
+    <CMakeDefine Include="PQC_QRUOV_OUTPUT_DIR" Value="$(CMakeOutputDirectory.TrimEnd('\/'))" />
+
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcqruov_1q127L10$(NativeLibraryExtension)" />
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcqruov_3q127L10$(NativeLibraryExtension)" />
+    <CMakeOutput Include="$(CMakeOutputDirectory)$(NativeLibraryPrefix)pqcqruov_5q127L10$(NativeLibraryExtension)" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\CMake\CMake.targets" />
+
+</Project>

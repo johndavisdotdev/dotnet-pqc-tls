@@ -1,0 +1,37 @@
+<!--
+  Cargo project type (.cargoproj), part 1 of 2: import at the top of the project file.
+
+  A .cargoproj is a plain (non-SDK) MSBuild project that builds a Rust crate with Cargo and exposes the libraries it
+  produces through the ProjectReference protocol (see ../Native/NativeProject.targets), so an SDK project can
+  consume them with:
+
+    <ProjectReference Include="path/to/X.cargoproj" ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true" />
+
+  The project sets, between the two imports:
+    CargoPackage           the package to build (required; the [package] name in Cargo.toml)
+    @(CargoLibrary)        library names to expose, as in [lib] name; each becomes
+                           <target>/<profile dir>/<prefix><name><extension>, e.g. libpqctls.so
+  Optional:
+    CargoManifestPath      default: Cargo.toml next to the project
+    CargoTargetDirectory   default: target/ next to the project (shared with plain 'cargo build')
+    CargoProfile           default: dev for the Debug configuration, release otherwise
+    CargoFeatures          comma-separated features
+    CargoLocked            default: true when Cargo.lock exists (build exactly the committed dependency versions)
+    CargoExecutable        default: cargo
+  Pass -p:SkipNativeBuild=true to use prebuilt outputs.
+
+  Cargo does its own dependency tracking, so the build step always runs; a no-change build takes well under a second.
+  Directory.Build.props/targets are not imported: this project type does not use Microsoft.Common.props.
+-->
+<Project>
+
+  <Import Project="..\Native\NativeProject.props" />
+
+  <PropertyGroup>
+    <CargoExecutable Condition="'$(CargoExecutable)' == ''">cargo</CargoExecutable>
+    <CargoProfile Condition="'$(CargoProfile)' == '' and '$(Configuration)' == 'Debug'">dev</CargoProfile>
+    <CargoProfile Condition="'$(CargoProfile)' == ''">release</CargoProfile>
+  </PropertyGroup>
+
+</Project>

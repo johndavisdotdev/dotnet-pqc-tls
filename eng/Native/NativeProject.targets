@@ -1,0 +1,62 @@
+<!--
+  Shared by the custom native project types (CMake.targets, Cargo.targets): the standard entry points and the
+  ProjectReference protocol for a project that produces @(NativeOutput) files instead of an assembly.
+
+  An SDK project consumes one with:
+    <ProjectReference Include="X.cmakeproj|X.cargoproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+  and the NativeOutput files are copied to its output and publish directories, and those of its referencing projects.
+
+  The importing file defines $(NativeBuildDependsOn) and $(NativeCleanDependsOn), and adds the produced files to
+  @(NativeOutput), listed explicitly (not with wildcards) so they exist as items before the first build.
+-->
+<Project>
+
+  <PropertyGroup>
+    <BuildDependsOn>BeforeBuild;$(NativeBuildDependsOn);_NativeCheckOutputs;AfterBuild</BuildDependsOn>
+  </PropertyGroup>
+
+  <Target Name="_NativeCheckOutputs">
+    <Error Condition="'$(SkipNativeBuild)' != 'true' and !Exists('%(NativeOutput.FullPath)')"
+           Text="The native build did not produce %(NativeOutput.FullPath)." />
+    <Error Condition="'$(SkipNativeBuild)' == 'true' and !Exists('%(NativeOutput.FullPath)')"
+           Text="SkipNativeBuild=true, but the prebuilt file %(NativeOutput.FullPath) does not exist." />
+  </Target>
+
+  <!-- ===================================================================== Standard entry points -->
+
+  <Target Name="BeforeBuild" />
+  <Target Name="AfterBuild" />
+
+  <Target Name="Build" DependsOnTargets="$(BuildDependsOn)" Returns="@(NativeOutput->'%(FullPath)')" />
+
+  <Target Name="Clean" DependsOnTargets="$(NativeCleanDependsOn)">
+    <Delete Files="@(NativeOutput)" Condition="'$(NativeCleanDeletesOutputs)' != 'false'" />
+  </Target>
+
+  <Target Name="Rebuild" DependsOnTargets="Clean;Build" Returns="@(NativeOutput->'%(FullPath)')" />
+
+  <!-- Nothing to restore; defined so that 'dotnet build' / 'msbuild -restore' on the project succeeds. -->
+  <Target Name="Restore" />
+
+  <!-- ===================================================================== ProjectReference protocol -->
+
+  <!-- No assembly: consumers reference the project with ReferenceOutputAssembly="false". -->
+  <Target Name="GetTargetPath" />
+  <Target Name="GetNativeManifest" />
+
+  <Target Name="_NativeOutputsWithTargetPath">
+    <ItemGroup>
+      <_NativeOutputWithTargetPath Include="@(NativeOutput->'%(FullPath)')"
+                                   TargetPath="%(Filename)%(Extension)"
+                                   CopyToOutputDirectory="PreserveNewest"
+                                   CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GetCopyToOutputDirectoryItems" DependsOnTargets="_NativeOutputsWithTargetPath"
+          Returns="@(_NativeOutputWithTargetPath)" />
+
+  <Target Name="GetCopyToPublishDirectoryItems" DependsOnTargets="_NativeOutputsWithTargetPath"
+          Returns="@(_NativeOutputWithTargetPath)" />
+
+</Project>

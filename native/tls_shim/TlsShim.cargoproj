@@ -1,0 +1,23 @@
+<!--
+  Builds the tls_shim crate (Rust: rustls + HQC/ML-KEM + SQIsign, hyper, quinn/h3) into the pqctls native library
+  used by PqcTls.Native. See ../../eng/Cargo/Cargo.props.
+
+  Needs a Rust toolchain (cargo) plus CMake and a C compiler on PATH (aws-lc-sys builds AWS-LC from source).
+    -p:CargoProfile=dev|release   default: dev for Debug, release otherwise
+    -p:SkipNativeBuild=true       use a library already built under target/
+-->
+<Project DefaultTargets="Build">
+
+  <Import Project="..\..\eng\Cargo\Cargo.props" />
+
+  <PropertyGroup>
+    <CargoPackage>tls_shim</CargoPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CargoLibrary Include="pqctls" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\Cargo\Cargo.targets" />
+
+</Project>

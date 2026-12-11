@@ -1,0 +1,23 @@
+<!--
+  Builds the mlkem_shim crate (Rust: RustCrypto ml-kem, FIPS 203) into the pqcmlkem native library used by
+  PqcCrypto for ML-KEM on every platform. See ../../eng/Cargo/Cargo.props.
+
+  Needs a Rust toolchain (cargo) on PATH.
+    -p:CargoProfile=dev|release   default: dev for Debug, release otherwise
+    -p:SkipNativeBuild=true       use a library already built under target/
+-->
+<Project DefaultTargets="Build">
+
+  <Import Project="..\..\eng\Cargo\Cargo.props" />
+
+  <PropertyGroup>
+    <CargoPackage>mlkem_shim</CargoPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CargoLibrary Include="pqcmlkem" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\Cargo\Cargo.targets" />
+
+</Project>
