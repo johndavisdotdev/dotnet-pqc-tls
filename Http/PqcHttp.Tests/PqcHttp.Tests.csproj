@@ -16,6 +16,8 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\Crypto\PqcCrypto\PqcCrypto.csproj" />
+      <ProjectReference Include="..\PqcHttpClient\PqcHttpClient.csproj" />
+      <ProjectReference Include="..\PqcHttpServer\PqcHttpServer.csproj" />
     </ItemGroup>
 
     <ItemGroup>
