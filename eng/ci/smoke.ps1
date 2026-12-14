@@ -42,6 +42,35 @@ if ($env:PQC_INSTALL_DOTNET) {
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 
+# Point the tools' launchers at the SDK on PATH. A machine-wide DOTNET_ROOT can name an older .NET: the hosted macOS
+# image sets it to Homebrew's, which the apphost would use instead and then fail for want of the .NET 11 runtime.
+$sdkLine = @(dotnet --list-sdks | Where-Object { $_ -match '\[(.+)\]$' })[-1]
+if (-not $sdkLine) { throw 'dotnet --list-sdks listed no SDK.' }
+$null = $sdkLine -match '\[(.+)\]$'
+$env:DOTNET_ROOT = Split-Path -Parent $Matches[1]
+foreach ($name in 'DOTNET_ROOT_X64', 'DOTNET_ROOT_ARM64', 'DOTNET_ROOT_X86') {
+    Remove-Item -ErrorAction SilentlyContinue "env:$name"
+}
+Write-Host "DOTNET_ROOT=$env:DOTNET_ROOT"
+
+# The command a tool installed into $tools: its shim, or failing that its apphost in the tool store (with a warning,
+# since a missing shim is a packaging bug users would hit).
+function Resolve-Tool([string] $Command) {
+    foreach ($candidate in "$Command$exe", "$Command.cmd", $Command) {
+        $path = Join-Path $tools $candidate
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    }
+    Write-Host "Contents of ${tools}:"
+    Get-ChildItem -LiteralPath $tools -Recurse -Depth 8 -ErrorAction SilentlyContinue |
+        ForEach-Object { Write-Host "  $($_.FullName.Substring($tools.Length))" }
+    $apphost = Get-ChildItem -LiteralPath (Join-Path $tools '.store') -Recurse -File -Filter "$Command$exe" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $apphost) { throw "No $Command in $tools" }
+    Write-Host "^^^ +++"
+    Write-Warning "No shim for $Command in $tools; using $($apphost.FullName)"
+    return $apphost.FullName
+}
+
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $tools | Out-Null
 dotnet --info; Assert-ExitCode 'dotnet --info'
@@ -55,13 +84,13 @@ foreach ($tool in 'PqcCrypto.Cli', 'PqcCurl') {
 Write-Host '--- :lock: pqc: a SQIsign root CA'
 $env:SMOKE_PASSWORD = 'smoke-test-only'
 $rootPem = Join-Path $work 'root.pem'
-$pqc = Join-Path $tools "pqc$exe"
+$pqc = Resolve-Tool pqc
 & $pqc root -a SQIsign-I -s 'CN=Smoke Tool Root' --days 1 --pfx (Join-Path $work 'root.pfx') --password env:SMOKE_PASSWORD --cert $rootPem
 Assert-ExitCode 'pqc root'
 & $pqc show $rootPem
 Assert-ExitCode 'pqc show'
 
 Write-Host "+++ :dotnet: eng/smoke with PqcHttpServer and PqcHttpClient $Version"
-$env:PQSQI_CURL = Join-Path $tools "pqsqi-curl$exe"
+$env:PQSQI_CURL = Resolve-Tool pqsqi-curl
 dotnet run --project (Join-Path $root 'eng/smoke/Smoke.csproj') --configuration Release "-p:PqcVersion=$Version"
 Assert-ExitCode 'eng/smoke'
