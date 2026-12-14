@@ -245,9 +245,7 @@ function Invoke-Pack {
 
     Write-Step 'Package contents (native libraries)'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    for ($i = 0; $i -lt $Packages.Count; $i++) {
-        $package = $Packages[$i]
-        $next = if ($i + 1 -lt $Packages.Count) { $Packages[$i + 1] }
+    foreach ($package in $Packages) {
         foreach ($file in Get-PackageFiles $package) {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($file)
             try {
@@ -313,11 +311,14 @@ function Invoke-Publish {
     }
     $isNuGetOrg = $Source -match '^https://api\.nuget\.org/'
 
-    foreach ($package in $Packages) {
+    for ($i = 0; $i -lt $Packages.Count; $i++) {
+        $package = $Packages[$i]
+        $next = if ($i + 1 -lt $Packages.Count) { $Packages[$i + 1] } else { $null }
         foreach ($file in Get-PackageFiles $package) {
             Write-Step "Pushing $(Split-Path $file -Leaf) to $Source"
             # Pushes the .snupkg next to it as well. --skip-duplicate makes a re-run after a partial publish safe.
             dotnet nuget push $file --source $Source --api-key $ApiKey --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push $(Split-Path $file -Leaf) exited with $LASTEXITCODE" }
         }
         # Libraries: wait before pushing what depends on them. Tools depend on no package, so need no wait.
         if ($isNuGetOrg -and -not $NoWaitForIndex -and $next -and -not $next['Tool']) {
