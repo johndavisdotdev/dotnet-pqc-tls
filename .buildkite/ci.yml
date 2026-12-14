@@ -6,7 +6,10 @@
 # Every main, branch and pull-request build builds, tests, packs and smoke-tests; only a green v* tag build publishes
 # to nuget.org, with the version from the tag. Runs on Buildkite hosted agents (cluster queues linux-*, macos-*,
 # windows-*). Secrets (cluster secrets): TEST_ENGINE_TOKEN (the Test Engine suite's API token), NUGET_API_KEY, and
-# optionally COVERAGE_GIST_TOKEN (a GitHub token with only the gist scope, for the coverage badge).
+# optionally COVERAGE_GIST_TOKEN (a GitHub token with only the gist scope, for the coverage badge). Restrict
+# NUGET_API_KEY with a secret access policy to v* tag builds of this pipeline, and COVERAGE_GIST_TOKEN to its default
+# branch: the if: on the publish step lives in the repository, which any branch can change. Cache volumes are scoped
+# by trust ($PQC_CACHE_SCOPE, eng/ci/cache-scope.sh); fork builds are off.
 
 env:
   PQC_VERSION: "$PQC_VERSION"
@@ -24,7 +27,7 @@ steps:
           queue: linux-large
         command: eng/ci/native-docker.sh
         cache:
-          name: native-docker
+          name: "native-docker-$PQC_CACHE_SCOPE"
           paths:
             - .cache
           size: 30g
@@ -58,7 +61,7 @@ steps:
             - with: { arch: arm64, queue: linux-arm64-large }
         command: eng/ci/test-docker.sh
         cache:
-          name: "tests-linux-{{matrix.arch}}"
+          name: "tests-linux-{{matrix.arch}}-$PQC_CACHE_SCOPE"
           paths:
             - .cache
             - native/mlkem/target

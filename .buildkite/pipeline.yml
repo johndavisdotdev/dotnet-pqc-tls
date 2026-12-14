@@ -1,11 +1,13 @@
-# Bootstrap: works out the package version for this build (eng/ci/version.sh) and uploads the real pipeline,
-# .buildkite/ci.yml, with it. Set this pipeline's steps in Buildkite to:  buildkite-agent pipeline upload
+# Bootstrap: works out the package version (eng/ci/version.sh) and the cache scope (eng/ci/cache-scope.sh) for this
+# build, and uploads the real pipeline, .buildkite/ci.yml, with them. Set this pipeline's steps in Buildkite to:  buildkite-agent pipeline upload
+# ($$ escapes a $ from upload-time interpolation, so the command, not the upload, expands it.)
 steps:
   - label: ":pipeline: Upload"
     agents:
       queue: linux-small
     command: |
-      export PQC_VERSION="$(eng/ci/version.sh)"
-      echo "Package version: $PQC_VERSION"
-      buildkite-agent meta-data set pqc-version "$PQC_VERSION"
+      export PQC_VERSION="$$(eng/ci/version.sh)"
+      export PQC_CACHE_SCOPE="$$(eng/ci/cache-scope.sh)"
+      echo "Package version: $$PQC_VERSION, cache scope: $$PQC_CACHE_SCOPE"
+      buildkite-agent meta-data set pqc-version "$$PQC_VERSION"
       buildkite-agent pipeline upload .buildkite/ci.yml
