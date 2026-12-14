@@ -251,7 +251,7 @@ function Invoke-Pack {
         foreach ($file in Get-PackageFiles $package) {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($file)
             try {
-                $native = @($zip.Entries | Where-Object FullName -Match '^(runtimes/[^/]+/native/|tools/.*/(lib)?pqc[^/]*\.(so|dylib|dll)$)')
+                $native = @($zip.Entries | Where-Object FullName -Match '^(runtimes/[^/]+/native/|tools/[^/]+/[^/]+/(lib)?pqc(mlkem|tls|sqisign_\w+|qruov_\w+)\.(so|dylib|dll)$)')
                 Write-Host ("  {0,-45} {1,3} native libraries" -f (Split-Path $file -Leaf), $native.Count)
             }
             finally {
@@ -271,7 +271,7 @@ function Get-PackageFile([string] $Id) {
 
 # A library's package; for a tool, its per-RID packages and then the pointer package that names them.
 function Get-PackageFiles($Package) {
-    if ($Package.Tool) {
+    if ($Package['Tool']) {
         foreach ($rid in $RuntimeIdentifiers) {
             Get-PackageFile "$($Package.Id).$rid"
         }
@@ -320,7 +320,7 @@ function Invoke-Publish {
             dotnet nuget push $file --source $Source --api-key $ApiKey --skip-duplicate
         }
         # Libraries: wait before pushing what depends on them. Tools depend on no package, so need no wait.
-        if ($isNuGetOrg -and -not $NoWaitForIndex -and $next -and -not $next.Tool) {
+        if ($isNuGetOrg -and -not $NoWaitForIndex -and $next -and -not $next['Tool']) {
             Wait-ForNuGetOrg $package.Id
         }
     }
