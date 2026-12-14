@@ -132,6 +132,8 @@ steps:
       - docker#v5.15.0:
           image: mcr.microsoft.com/dotnet/sdk:11.0
           propagate-environment: true
+          # buildkite-agent in the container, for the annotation and the secret.
+          mount-buildkite-agent: true
     artifact_paths:
       - "artifacts/coverage/**/*"
 
