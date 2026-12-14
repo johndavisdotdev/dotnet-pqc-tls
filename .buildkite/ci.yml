@@ -5,7 +5,8 @@
 #
 # Every main, branch and pull-request build builds, tests, packs and smoke-tests; only a green v* tag build publishes
 # to nuget.org, with the version from the tag. Runs on Buildkite hosted agents (cluster queues linux-*, macos-*,
-# windows-*). Secrets (cluster secrets): TEST_ENGINE_TOKEN (the Test Engine suite's API token), NUGET_API_KEY, and
+# windows-*). Secrets (cluster secrets): the Test Engine suite API tokens, one suite per platform
+# (PQCTLS_LINUX_AMD64_TESTSUITE_TOKEN, PQCTLS_LINUX_ARM64_TESTSUITE_TOKEN, PQCTLS_OSX_ARM64_TESTSUITE_TOKEN), NUGET_API_KEY, and
 # optionally COVERAGE_GIST_TOKEN (a GitHub token with only the gist scope, for the coverage badge). Restrict
 # NUGET_API_KEY with a secret access policy to v* tag builds of this pipeline, and COVERAGE_GIST_TOKEN to its default
 # branch: the if: on the publish step lives in the repository, which any branch can change. Cache volumes are scoped
@@ -62,7 +63,7 @@ steps:
             - native/tls_shim/target
           size: 40g
         secrets:
-          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+          BUILDKITE_ANALYTICS_TOKEN: PQCTLS_LINUX_AMD64_TESTSUITE_TOKEN
         plugins:
           - test-collector#v1.12.0:
               files: "artifacts/test-results/junit/*.xml"
@@ -86,7 +87,7 @@ steps:
             - native/tls_shim/target
           size: 40g
         secrets:
-          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+          BUILDKITE_ANALYTICS_TOKEN: PQCTLS_LINUX_ARM64_TESTSUITE_TOKEN
         plugins:
           - test-collector#v1.12.0:
               files: "artifacts/test-results/junit/*.xml"
@@ -105,7 +106,7 @@ steps:
           source eng/ci/setup-macos.sh --dotnet --rust
           eng/ci/test.sh
         secrets:
-          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+          BUILDKITE_ANALYTICS_TOKEN: PQCTLS_OSX_ARM64_TESTSUITE_TOKEN
         plugins:
           - test-collector#v1.12.0:
               files: "artifacts/test-results/junit/*.xml"
