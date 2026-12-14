@@ -681,8 +681,8 @@ eng/ci/test.sh
 
 [Buildkite](https://buildkite.com/john-davis-dot-dev/dotnet-pqc-tls) on hosted agents (`.buildkite/ci.yml`). Every
 build compiles the native libraries (Docker for Linux and Windows, a Mac for macOS), runs the tests on Linux x64, Linux
-arm64 and macOS, packs every package, and smoke-tests the packages and tools on Debian, Ubuntu and Azure Linux (x64 and
-arm64), macOS and Windows (`eng/ci/smoke.ps1`). Test results go to Buildkite Test Engine, and coverage to a merged
+arm64 and macOS, packs every package, and smoke-tests the packages and tools on Ubuntu 26.04, Azure Linux 3.0 and Azure Linux
+4.0 (x64 and arm64), macOS and Windows (`eng/ci/smoke.ps1`). Test results go to Buildkite Test Engine, and coverage to a merged
 report and the badge above. A `v*` tag (for example `v0.1.0`) builds the same way and then publishes that version to
 nuget.org.
 

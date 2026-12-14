@@ -7,7 +7,8 @@ cd "$(dirname "$0")/../.."
 
 image=pqc-native-build
 echo '--- :docker: native build image'
-docker build --platform linux/amd64 --tag "$image" eng/Packaging
+# --load: Buildkite hosted agents build on a remote builder, which keeps the image unless asked to load it.
+docker build --load --platform linux/amd64 --tag "$image" eng/Packaging
 
 mkdir -p artifacts/package-native .cache/native-work .cache/cargo-registry
 echo '+++ :docker: native libraries (linux-x64, linux-arm64, win-x64) and notices'

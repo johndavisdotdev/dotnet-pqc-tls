@@ -1,6 +1,6 @@
 # dotnet-pqc-tls CI, uploaded by .buildkite/pipeline.yml with PQC_VERSION set (eng/ci/version.sh).
 #
-#   native ──► pack ──► smoke (Linux distros × amd64/arm64, macOS, Windows) ──► publish (v* tags only)
+#   native ──► pack ──► smoke (Ubuntu, Azure Linux 3/4 × amd64/arm64, macOS, Windows) ──► publish (v* tags only)
 #   tests (Linux amd64/arm64, macOS) ──► coverage (report, annotation, badge)
 #
 # Every main, branch and pull-request build builds, tests, packs and smoke-tests; only a green v* tag build publishes
@@ -158,12 +158,12 @@ steps:
           queue: "{{matrix.queue}}"
         matrix:
           setup:
-            distro: ["11.0", "11.0-resolute", "11.0-azurelinux3.0"]
+            distro: ["11.0", "11.0-azurelinux3.0", "11.0-azurelinux4.0"]  # Ubuntu 26.04, Azure Linux 3.0 and 4.0
             arch: [x64]
             queue: [linux-medium]
           adjustments:
             - with: { distro: "11.0", arch: arm64, queue: linux-arm64-medium }
-            - with: { distro: "11.0-resolute", arch: arm64, queue: linux-arm64-medium }
+            - with: { distro: "11.0-azurelinux4.0", arch: arm64, queue: linux-arm64-medium }
             - with: { distro: "11.0-azurelinux3.0", arch: arm64, queue: linux-arm64-medium }
         command: pwsh eng/ci/smoke.ps1
         plugins:

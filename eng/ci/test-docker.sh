@@ -8,7 +8,8 @@ image=pqc-ci
 # PQC_DOCKER_PLATFORM (e.g. linux/amd64) runs another architecture's image, emulated; by default the agent's own.
 platform=(${PQC_DOCKER_PLATFORM:+--platform "$PQC_DOCKER_PLATFORM"})
 echo '--- :docker: CI image'
-docker build ${platform[@]+"${platform[@]}"} --tag "$image" --file eng/ci/Dockerfile eng/ci
+# --load: Buildkite hosted agents build on a remote builder, which keeps the image unless asked to load it.
+docker build --load ${platform[@]+"${platform[@]}"} --tag "$image" --file eng/ci/Dockerfile eng/ci
 
 mkdir -p .cache/nuget .cache/cargo-registry
 echo '--- :docker: eng/ci/test.sh'
