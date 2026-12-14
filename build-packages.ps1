@@ -21,6 +21,10 @@
       PqcTls.Native        pqctls library                -> PqcCrypto.SQISign, PqcCrypto.QRUOV
       PqcHttpClient                                      -> PqcTls.Native, PqcCrypto
       PqcHttpServer                                      -> PqcTls.Native, PqcCrypto
+    and the two .NET tools, which bundle what they use (eng/Packaging/DotnetTool.targets). Each is a pointer package
+    plus one package per runtime identifier, e.g. PqcCurl.linux-x64; the per-RID packages are pushed first:
+      PqcCrypto.Cli        the pqc command
+      PqcCurl              the pqsqi-curl command
 
 .EXAMPLE
     ./build-packages.ps1 -Version 0.1.0
@@ -29,6 +33,14 @@
 .EXAMPLE
     $env:NUGET_API_KEY = '...'; ./build-packages.ps1 -Version 0.1.0 -SkipNative -Publish
     Packs from the native libraries already in artifacts/package-native and publishes to nuget.org.
+
+.EXAMPLE
+    ./build-packages.ps1 -Version 0.1.0 -SkipNative -SkipPack -Publish
+    Publishes the packages already in artifacts/packages (CI packs and publishes in separate steps).
+
+.EXAMPLE
+    ./build-packages.ps1 -Version 0.1.0 -RuntimeIdentifiers osx-x64,osx-arm64 -SkipDockerNative -SkipPack
+    Builds only the macOS native libraries (a Mac without Docker; CI builds the rest elsewhere).
 
 .EXAMPLE
     ./build-packages.ps1 -Version 0.1.0-ci.42 -RuntimeIdentifiers linux-x64,linux-arm64,win-x64
@@ -50,7 +62,10 @@ param(
     # Use the native libraries already in artifacts/package-native instead of building them.
     [switch] $SkipNative,
 
-    # Build the native libraries only.
+    # Do not run the Docker half of the native build (linux-*, win-x64 and the notices); build only the macOS RIDs.
+    [switch] $SkipDockerNative,
+
+    # Build the native libraries only. With -Publish: publish the packages already in artifacts/packages.
     [switch] $SkipPack,
 
     # Push the packages after packing.
@@ -91,6 +106,8 @@ $Packages = @(
     @{ Id = 'PqcTls.Native';     Project = 'Http/PqcTls.Native/PqcTls.Native.csproj' }
     @{ Id = 'PqcHttpClient';     Project = 'Http/PqcHttpClient/PqcHttpClient.csproj' }
     @{ Id = 'PqcHttpServer';     Project = 'Http/PqcHttpServer/PqcHttpServer.csproj' }
+    @{ Id = 'PqcCrypto.Cli';     Project = 'Crypto/PqcCrypto.Cli/PqcCrypto.Cli.csproj'; Tool = $true }
+    @{ Id = 'PqcCurl';           Project = 'PqcCurl/PqcCurl.csproj'; Tool = $true }
 )
 
 $DockerRids = @('linux-x64', 'linux-arm64', 'win-x64')
@@ -228,15 +245,18 @@ function Invoke-Pack {
 
     Write-Step 'Package contents (native libraries)'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    foreach ($package in $Packages) {
-        $file = Get-PackageFile $package.Id
-        $zip = [System.IO.Compression.ZipFile]::OpenRead($file)
-        try {
-            $native = @($zip.Entries | Where-Object FullName -Like 'runtimes/*/native/*')
-            Write-Host ("  {0,-45} {1,3} native libraries" -f (Split-Path $file -Leaf), $native.Count)
-        }
-        finally {
-            $zip.Dispose()
+    for ($i = 0; $i -lt $Packages.Count; $i++) {
+        $package = $Packages[$i]
+        $next = if ($i + 1 -lt $Packages.Count) { $Packages[$i + 1] }
+        foreach ($file in Get-PackageFiles $package) {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($file)
+            try {
+                $native = @($zip.Entries | Where-Object FullName -Match '^(runtimes/[^/]+/native/|tools/.*/(lib)?pqc[^/]*\.(so|dylib|dll)$)')
+                Write-Host ("  {0,-45} {1,3} native libraries" -f (Split-Path $file -Leaf), $native.Count)
+            }
+            finally {
+                $zip.Dispose()
+            }
         }
     }
 }
@@ -247,6 +267,16 @@ function Get-PackageFile([string] $Id) {
         throw "Package not found: $file"
     }
     $file
+}
+
+# A library's package; for a tool, its per-RID packages and then the pointer package that names them.
+function Get-PackageFiles($Package) {
+    if ($Package.Tool) {
+        foreach ($rid in $RuntimeIdentifiers) {
+            Get-PackageFile "$($Package.Id).$rid"
+        }
+    }
+    Get-PackageFile $Package.Id
 }
 
 # ------------------------------------------------------------------------------------------------ publish
@@ -284,11 +314,13 @@ function Invoke-Publish {
     $isNuGetOrg = $Source -match '^https://api\.nuget\.org/'
 
     foreach ($package in $Packages) {
-        $file = Get-PackageFile $package.Id
-        Write-Step "Pushing $($package.Id) $Version to $Source"
-        # Pushes the .snupkg next to it as well. --skip-duplicate makes a re-run after a partial publish safe.
-        dotnet nuget push $file --source $Source --api-key $ApiKey --skip-duplicate
-        if ($isNuGetOrg -and -not $NoWaitForIndex -and $package -ne $Packages[-1]) {
+        foreach ($file in Get-PackageFiles $package) {
+            Write-Step "Pushing $(Split-Path $file -Leaf) to $Source"
+            # Pushes the .snupkg next to it as well. --skip-duplicate makes a re-run after a partial publish safe.
+            dotnet nuget push $file --source $Source --api-key $ApiKey --skip-duplicate
+        }
+        # Libraries: wait before pushing what depends on them. Tools depend on no package, so need no wait.
+        if ($isNuGetOrg -and -not $NoWaitForIndex -and $next -and -not $next.Tool) {
             Wait-ForNuGetOrg $package.Id
         }
     }
@@ -304,9 +336,6 @@ foreach ($rid in $RuntimeIdentifiers) {
     }
 }
 
-if ($Publish -and $SkipPack) {
-    throw '-Publish needs the packages from the pack step; remove -SkipPack.'
-}
 
 $missingRids = @($defaultRids | Where-Object { $_ -notin $RuntimeIdentifiers })
 if ($Publish -and $missingRids) {
@@ -320,7 +349,14 @@ if (-not $SkipNative) {
     if ($macSet -and -not $IsMacOS) {
         throw "$($macSet -join ', ') can only be built on macOS. Leave them out of -RuntimeIdentifiers, or build them on a Mac and pass -SkipNative."
     }
-    Build-DockerNative $dockerSet
+    if ($SkipDockerNative) {
+        if ($dockerSet) {
+            throw "-SkipDockerNative cannot build $($dockerSet -join ', '); leave them out of -RuntimeIdentifiers."
+        }
+    }
+    else {
+        Build-DockerNative $dockerSet
+    }
     foreach ($rid in $macSet) {
         Build-MacNative $rid
     }
@@ -335,6 +371,6 @@ if ($Publish) {
 }
 
 Write-Step 'Done'
-if (-not $SkipPack) {
+if (Test-Path $PackageDir) {
     Get-ChildItem $PackageDir | ForEach-Object { Write-Host "  $($_.FullName)" }
 }

@@ -2,10 +2,11 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+  <Description>A curl-like HTTP client (pqsqi-curl) that speaks post-quantum TLS 1.3: ML-KEM/HQC key exchange and SQIsign/QR-UOV certificates, over HTTP/1.1, HTTP/2 and HTTP/3.</Description>
+  <ToolCommandName>pqsqi-curl</ToolCommandName>
     <AssemblyName>pqsqi-curl</AssemblyName>
     <RootNamespace>PqcCurl</RootNamespace>
-    <Version>0.1.0</Version>
-    <PublishAot>true</PublishAot>
+      <PublishAot>true</PublishAot>
     <IsAotCompatible>true</IsAotCompatible>
     <InvariantGlobalization>true</InvariantGlobalization>
     <EventSourceSupport>false</EventSourceSupport>
@@ -24,5 +25,15 @@
     <ProjectReference Include="..\Http\PqcHttpClient\PqcHttpClient.csproj" />
     <ProjectReference Include="..\Crypto\PqcCrypto\PqcCrypto.csproj" />
   </ItemGroup>
+
+  <!-- dotnet tool packaging (build-packages.ps1): the native libraries the tool loads. -->
+  <ItemGroup>
+    <PqcToolNativeLibrary Include="pqcmlkem" />
+    <PqcToolNativeLibrary Include="pqcsqisign_p324_3;pqcsqisign_p500_27;pqcsqisign_p664_17" />
+    <PqcToolNativeLibrary Include="pqcqruov_1q127L10;pqcqruov_3q127L10;pqcqruov_5q127L10" />
+    <PqcToolNativeLibrary Include="pqctls" />
+  </ItemGroup>
+
+  <Import Project="..\eng\Packaging\DotnetTool.targets" />
 
 </Project>

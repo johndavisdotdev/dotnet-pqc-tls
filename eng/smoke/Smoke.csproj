@@ -1,0 +1,17 @@
+<!--
+  Smoke test of the published packages: a consumer app that restores PqcHttpServer and PqcHttpClient (and through
+  them every other package) from artifacts/packages, then exercises every native library. eng/ci/smoke.sh runs it.
+-->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Consume the packages the way a user would: no central versions, no repository build settings. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- A private package cache, so a package from an earlier run with the same version is never reused. -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PqcHttpServer" Version="$(PqcVersion)" />
+    <PackageReference Include="PqcHttpClient" Version="$(PqcVersion)" />
+  </ItemGroup>
+</Project>

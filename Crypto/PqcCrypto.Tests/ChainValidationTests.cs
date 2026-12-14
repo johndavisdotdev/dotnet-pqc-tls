@@ -36,8 +36,8 @@ public class ChainValidationTests
 
     // ---------------------------------------------------------------- name constraints
 
-    [Fact]
-    public void Dns_Permitted_Subtree_Accepts_And_Rejects_Leaf_San()
+    [Test]
+    public async Task Dns_Permitted_Subtree_Accepts_And_Rejects_Leaf_San()
     {
         var ca = CreateCa(Root, "CN=Example CA", NameConstraints([Dns("example.com")]));
         var good = CreateLeaf(ca, "CN=www", San(b => b.AddDnsName("www.Example.COM")));
@@ -45,35 +45,35 @@ public class ChainValidationTests
         var bad = CreateLeaf(ca, "CN=evil", San(b => b.AddDnsName("www.example.com.evil.test")));
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(good), Messages(chain));
-        Assert.Empty(chain.ValidPolicies); // no policies anywhere: valid, but for no policy
-        Assert.True(chain.Build(apex), Messages(chain));
+        await Assert.That(chain.Build(good)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ValidPolicies).IsEmpty(); // no policies anywhere: valid, but for no policy
+        await Assert.That(chain.Build(apex)).IsTrue().Because(Messages(chain));
 
-        Assert.False(chain.Build(bad));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
-        Assert.Equal(X509ChainStatusFlags.NoError, chain.ChainElements[1].Status);
-        Assert.Contains(chain.ChainStatusMessages, m => m.Contains("www.example.com.evil.test"));
+        await Assert.That(chain.Build(bad)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
+        await Assert.That(chain.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.NoError);
+        await Assert.That(chain.ChainStatusMessages).Contains(m => m.Contains("www.example.com.evil.test"));
 
         // The usual X509VerificationFlags switch tolerates it.
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreInvalidName;
-        Assert.True(chain.Build(bad));
+        await Assert.That(chain.Build(bad)).IsTrue();
     }
 
-    [Fact]
-    public void Excluded_Subtree_Beats_Permitted()
+    [Test]
+    public async Task Excluded_Subtree_Beats_Permitted()
     {
         var ca = CreateCa(Root, "CN=Excluding CA", NameConstraints([Dns("example.com")], [Dns(".corp.example.com")]));
         var allowed = CreateLeaf(ca, "CN=a", San(b => b.AddDnsName("corp.example.com"))); // ".corp" excludes subdomains only
         var excluded = CreateLeaf(ca, "CN=b", San(b => b.AddDnsName("db.corp.example.com")));
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(allowed), Messages(chain));
-        Assert.False(chain.Build(excluded));
-        Assert.Equal(X509ChainStatusFlags.HasExcludedNameConstraint, chain.ChainElements[0].Status);
+        await Assert.That(chain.Build(allowed)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Build(excluded)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasExcludedNameConstraint);
     }
 
-    [Fact]
-    public void IPv4_Constraint()
+    [Test]
+    public async Task IPv4_Constraint()
     {
         var ca = CreateCa(Root, "CN=IP CA", NameConstraints([Ip("192.168.0.0/16")], [Ip("192.168.66.0/24")]));
         var inside = CreateLeaf(ca, "CN=in", San(b => b.AddIpAddress(IPAddress.Parse("192.168.1.5"))));
@@ -82,33 +82,33 @@ public class ChainValidationTests
         var v6 = CreateLeaf(ca, "CN=v6", San(b => b.AddIpAddress(IPAddress.Parse("fd00::1"))));
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(inside), Messages(chain));
-        Assert.False(chain.Build(outside));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
-        Assert.False(chain.Build(excluded));
-        Assert.Equal(X509ChainStatusFlags.HasExcludedNameConstraint, chain.ChainElements[0].Status);
+        await Assert.That(chain.Build(inside)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Build(outside)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
+        await Assert.That(chain.Build(excluded)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasExcludedNameConstraint);
 
         // An IPv6 address never matches an IPv4 subtree, so it is outside the permitted set.
-        Assert.False(chain.Build(v6));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
+        await Assert.That(chain.Build(v6)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
     }
 
-    [Fact]
-    public void DirectoryName_Constraint_On_Subject()
+    [Test]
+    public async Task DirectoryName_Constraint_On_Subject()
     {
         var ca = CreateCa(Root, "CN=DN CA", NameConstraints([Dn("O=Good Org, C=US")]));
         var good = CreateLeaf(ca, "CN=alice, OU=Eng, O=Good Org, C=US");
         var bad = CreateLeaf(ca, "CN=mallory, O=Evil Org, C=US");
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(good), Messages(chain));
-        Assert.False(chain.Build(bad));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
-        Assert.Contains(chain.ChainStatusMessages, m => m.Contains("directoryName"));
+        await Assert.That(chain.Build(good)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Build(bad)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
+        await Assert.That(chain.ChainStatusMessages).Contains(m => m.Contains("directoryName"));
     }
 
-    [Fact]
-    public void Email_In_Subject_Dn_Is_Checked_When_San_Has_None()
+    [Test]
+    public async Task Email_In_Subject_Dn_Is_Checked_When_San_Has_None()
     {
         var ca = CreateCa(Root, "CN=Mail CA", NameConstraints([Email("example.com")]));
         var good = CreateLeaf(ca, "E=alice@example.com, CN=Alice");
@@ -119,19 +119,19 @@ public class ChainValidationTests
         var sanBad = CreateLeaf(ca, "CN=Eve", San(b => b.AddEmailAddress("eve@sub.example.com")));
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(good), Messages(chain));
-        Assert.True(chain.Build(sanWins), Messages(chain));
+        await Assert.That(chain.Build(good)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Build(sanWins)).IsTrue().Because(Messages(chain));
 
-        Assert.False(chain.Build(bad));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
-        Assert.Contains(chain.ChainStatusMessages, m => m.Contains("mallory@evil.test"));
+        await Assert.That(chain.Build(bad)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
+        await Assert.That(chain.ChainStatusMessages).Contains(m => m.Contains("mallory@evil.test"));
 
         // A host constraint does not cover subdomains for rfc822Name.
-        Assert.False(chain.Build(sanBad));
+        await Assert.That(chain.Build(sanBad)).IsFalse();
     }
 
-    [Fact]
-    public void Permitted_Subtrees_Intersect_Across_Two_CAs()
+    [Test]
+    public async Task Permitted_Subtrees_Intersect_Across_Two_CAs()
     {
         var upper = CreateCa(Root, "CN=Upper CA", NameConstraints([Dns("example.com"), Dns("other.test")]));
         var lower = CreateCa(upper, "CN=Lower CA", NameConstraints([Dns("a.example.com"), Dns("unrelated.test")], [Dns("x.a.example.com")]));
@@ -141,65 +141,65 @@ public class ChainValidationTests
         var excludedByLower = CreateLeaf(lower, "CN=4", San(b => b.AddDnsName("x.a.example.com")));
 
         var chain = CreateChain(upper, lower);
-        Assert.True(chain.Build(good), Messages(chain));
-        Assert.Equal(4, chain.ChainElements.Count);
+        await Assert.That(chain.Build(good)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ChainElements.Count).IsEqualTo(4);
 
         foreach (var leaf in new[] { notInLower, notInUpper })
         {
-            Assert.False(chain.Build(leaf));
-            Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
+            await Assert.That(chain.Build(leaf)).IsFalse();
+            await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
         }
 
-        Assert.False(chain.Build(excludedByLower));
-        Assert.Equal(X509ChainStatusFlags.HasExcludedNameConstraint, chain.ChainElements[0].Status);
+        await Assert.That(chain.Build(excludedByLower)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasExcludedNameConstraint);
     }
 
-    [Fact]
-    public void Self_Issued_Intermediate_Is_Exempt_But_Others_Are_Not()
+    [Test]
+    public async Task Self_Issued_Intermediate_Is_Exempt_But_Others_Are_Not()
     {
         var ca = CreateCa(Root, "CN=Rollover CA", NameConstraints([Dns("example.com")]));
 
         // A key-rollover certificate: same subject and issuer name, signed by the old key. Its own name is outside the
         // permitted subtree, but self-issued intermediates are not checked (6.1.3 (b)).
         var rollover = CreateCa(ca, "CN=Rollover CA", San(b => b.AddDnsName("ca.elsewhere.test")));
-        Assert.True(rollover.IsSelfIssued);
-        Assert.False(rollover.IsSelfSigned);
+        await Assert.That(rollover.IsSelfIssued).IsTrue();
+        await Assert.That(rollover.IsSelfSigned).IsFalse();
         var leaf = CreateLeaf(rollover, "CN=www", San(b => b.AddDnsName("www.example.com")));
 
         var chain = CreateChain(ca, rollover);
-        Assert.True(chain.Build(leaf), Messages(chain));
-        Assert.Equal([leaf, rollover, ca, Root], chain.Certificates.ToList());
+        await Assert.That(chain.Build(leaf)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Certificates.ToList()).IsEquivalentTo(new[] { leaf, rollover, ca, Root }, EqualityComparer<PqcX509Certificate>.Default, CollectionOrdering.Matching);
 
         // The constraints still bind the leaf below the self-issued certificate.
         var badLeaf = CreateLeaf(rollover, "CN=bad", San(b => b.AddDnsName("www.elsewhere.test")));
-        Assert.False(chain.Build(badLeaf));
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, chain.ChainElements[0].Status);
+        await Assert.That(chain.Build(badLeaf)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
 
         // The same SAN on an ordinary (not self-issued) sub-CA is checked.
         var sub = CreateCa(ca, "CN=Sub CA", San(b => b.AddDnsName("ca.elsewhere.test")));
         var subLeaf = CreateLeaf(sub, "CN=www", San(b => b.AddDnsName("www.example.com")));
         var subChain = CreateChain(ca, sub);
-        Assert.False(subChain.Build(subLeaf));
-        Assert.Equal(X509ChainStatusFlags.NoError, subChain.ChainElements[0].Status);
-        Assert.Equal(X509ChainStatusFlags.HasNotPermittedNameConstraint, subChain.ChainElements[1].Status);
+        await Assert.That(subChain.Build(subLeaf)).IsFalse();
+        await Assert.That(subChain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoError);
+        await Assert.That(subChain.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.HasNotPermittedNameConstraint);
     }
 
-    [Fact]
-    public void Unsupported_Name_Type_In_Constraint_Rejects_Certificates_With_That_Type()
+    [Test]
+    public async Task Unsupported_Name_Type_In_Constraint_Rejects_Certificates_With_That_Type()
     {
         var ca = CreateCa(Root, "CN=UPN CA", NameConstraints(null, [Upn("admin@example.com")]));
         var withUpn = CreateLeaf(ca, "CN=bob", San(b => b.AddUserPrincipalName("bob@example.com")));
         var withoutUpn = CreateLeaf(ca, "CN=web", San(b => b.AddDnsName("web.example.com")));
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(withoutUpn), Messages(chain));
-        Assert.False(chain.Build(withUpn));
-        Assert.Equal(X509ChainStatusFlags.HasNotSupportedNameConstraint, chain.ChainElements[0].Status);
-        Assert.Contains(chain.ChainStatusMessages, m => m.Contains("otherName"));
+        await Assert.That(chain.Build(withoutUpn)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.Build(withUpn)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.HasNotSupportedNameConstraint);
+        await Assert.That(chain.ChainStatusMessages).Contains(m => m.Contains("otherName"));
     }
 
-    [Fact]
-    public void Malformed_Name_Constraints_Are_Rejected()
+    [Test]
+    public async Task Malformed_Name_Constraints_Are_Rejected()
     {
         // GeneralSubtree with maximum [1] present: forbidden by RFC 5280 4.2.1.10.
         var writer = new AsnWriter(AsnEncodingRules.DER);
@@ -212,117 +212,117 @@ public class ChainValidationTests
         }
 
         byte[] withMaximum = writer.Encode();
-        Assert.False(ChainNameConstraints.TryParse(withMaximum, out _, out string? error));
-        Assert.Contains("maximum", error);
+        await Assert.That(ChainNameConstraints.TryParse(withMaximum, out _, out string? error)).IsFalse();
+        await Assert.That(error).Contains("maximum");
 
         // An empty NameConstraints sequence and a bad iPAddress length are invalid too.
-        Assert.False(ChainNameConstraints.TryParse([0x30, 0x00], out _, out _));
-        Assert.False(ChainNameConstraints.TryParse(NameConstraints([new GeneralNameSpec(7, new byte[] { 10, 0, 0, 0 })]).RawData, out _, out _));
-        Assert.True(ChainNameConstraints.TryParse(NameConstraints([Dns("example.com")], [Ip("10.0.0.0/8")]).RawData, out var parsed, out _));
-        Assert.Single(parsed.Permitted!);
-        Assert.Single(parsed.Excluded);
+        await Assert.That(ChainNameConstraints.TryParse([0x30, 0x00], out _, out _)).IsFalse();
+        await Assert.That(ChainNameConstraints.TryParse(NameConstraints([new GeneralNameSpec(7, new byte[] { 10, 0, 0, 0 })]).RawData, out _, out _)).IsFalse();
+        await Assert.That(ChainNameConstraints.TryParse(NameConstraints([Dns("example.com")], [Ip("10.0.0.0/8")]).RawData, out var parsed, out _)).IsTrue();
+        await Assert.That(parsed.Permitted!).HasSingleItem();
+        await Assert.That(parsed.Excluded).HasSingleItem();
 
         // In a certificate, the CA element is flagged and the chain fails.
         var ca = CreateCa(Root, "CN=Bad NC CA", new X509Extension(ChainNameConstraints.NameConstraintsOid, withMaximum, critical: true));
         var leaf = CreateLeaf(ca, "CN=x");
         var chain = CreateChain(ca);
-        Assert.False(chain.Build(leaf));
-        Assert.Equal(X509ChainStatusFlags.InvalidNameConstraints, chain.ChainElements[1].Status);
+        await Assert.That(chain.Build(leaf)).IsFalse();
+        await Assert.That(chain.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.InvalidNameConstraints);
     }
 
-    [Fact]
-    public void Name_Matching_Rules()
+    [Test]
+    public async Task Name_Matching_Rules()
     {
         // dNSName: case-insensitive; no leading dot = domain and subdomains; leading dot = subdomains only.
-        Assert.True(ChainNameConstraints.DnsMatches("example.com", "EXAMPLE.com"));
-        Assert.True(ChainNameConstraints.DnsMatches("example.com", "a.b.example.com"));
-        Assert.False(ChainNameConstraints.DnsMatches("example.com", "badexample.com"));
-        Assert.False(ChainNameConstraints.DnsMatches(".example.com", "example.com"));
-        Assert.True(ChainNameConstraints.DnsMatches(".example.com", "www.example.com"));
-        Assert.True(ChainNameConstraints.DnsMatches("", "anything.test"));
+        await Assert.That(ChainNameConstraints.DnsMatches("example.com", "EXAMPLE.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.DnsMatches("example.com", "a.b.example.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.DnsMatches("example.com", "badexample.com")).IsFalse();
+        await Assert.That(ChainNameConstraints.DnsMatches(".example.com", "example.com")).IsFalse();
+        await Assert.That(ChainNameConstraints.DnsMatches(".example.com", "www.example.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.DnsMatches("", "anything.test")).IsTrue();
 
         // rfc822Name: mailbox, host, or ".domain".
-        Assert.True(ChainNameConstraints.Rfc822Matches("alice@example.com", "alice@EXAMPLE.com"));
-        Assert.False(ChainNameConstraints.Rfc822Matches("alice@example.com", "bob@example.com"));
-        Assert.True(ChainNameConstraints.Rfc822Matches("example.com", "bob@example.com"));
-        Assert.False(ChainNameConstraints.Rfc822Matches("example.com", "bob@mail.example.com"));
-        Assert.True(ChainNameConstraints.Rfc822Matches(".example.com", "bob@mail.example.com"));
-        Assert.False(ChainNameConstraints.Rfc822Matches(".example.com", "bob@example.com"));
-        Assert.False(ChainNameConstraints.Rfc822Matches("example.com", "not-a-mailbox"));
+        await Assert.That(ChainNameConstraints.Rfc822Matches("alice@example.com", "alice@EXAMPLE.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.Rfc822Matches("alice@example.com", "bob@example.com")).IsFalse();
+        await Assert.That(ChainNameConstraints.Rfc822Matches("example.com", "bob@example.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.Rfc822Matches("example.com", "bob@mail.example.com")).IsFalse();
+        await Assert.That(ChainNameConstraints.Rfc822Matches(".example.com", "bob@mail.example.com")).IsTrue();
+        await Assert.That(ChainNameConstraints.Rfc822Matches(".example.com", "bob@example.com")).IsFalse();
+        await Assert.That(ChainNameConstraints.Rfc822Matches("example.com", "not-a-mailbox")).IsFalse();
 
         // uniformResourceIdentifier: by host; a host-only constraint does not cover subdomains (4.2.1.10).
-        Assert.True(ChainNameConstraints.TryGetUriHost("https://user@Host.Example.com:8443/path?q", out string host));
-        Assert.Equal("host.example.com", host);
-        Assert.True(ChainNameConstraints.UriHostMatches(".example.com", host));
-        Assert.False(ChainNameConstraints.UriHostMatches("example.com", host));
-        Assert.True(ChainNameConstraints.UriHostMatches("host.example.com", host));
-        Assert.False(ChainNameConstraints.TryGetUriHost("https://192.0.2.1/", out _));
-        Assert.False(ChainNameConstraints.TryGetUriHost("urn:isbn:123", out _));
+        await Assert.That(ChainNameConstraints.TryGetUriHost("https://user@Host.Example.com:8443/path?q", out string host)).IsTrue();
+        await Assert.That(host).IsEqualTo("host.example.com");
+        await Assert.That(ChainNameConstraints.UriHostMatches(".example.com", host)).IsTrue();
+        await Assert.That(ChainNameConstraints.UriHostMatches("example.com", host)).IsFalse();
+        await Assert.That(ChainNameConstraints.UriHostMatches("host.example.com", host)).IsTrue();
+        await Assert.That(ChainNameConstraints.TryGetUriHost("https://192.0.2.1/", out _)).IsFalse();
+        await Assert.That(ChainNameConstraints.TryGetUriHost("urn:isbn:123", out _)).IsFalse();
 
         // iPAddress: address and mask, same family only.
         byte[] v6 = Ip("2001:db8::/32").Value as byte[] ?? throw new InvalidOperationException();
-        Assert.True(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("2001:db8:1::5").GetAddressBytes()));
-        Assert.False(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("2001:db9::5").GetAddressBytes()));
-        Assert.False(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("32.1.13.184").GetAddressBytes()));
+        await Assert.That(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("2001:db8:1::5").GetAddressBytes())).IsTrue();
+        await Assert.That(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("2001:db9::5").GetAddressBytes())).IsFalse();
+        await Assert.That(ChainNameConstraints.IPAddressMatches(v6, IPAddress.Parse("32.1.13.184").GetAddressBytes())).IsFalse();
 
         // directoryName: RDN prefix.
         byte[] org = new X500DistinguishedName("O=Org, C=US").RawData;
-        Assert.True(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("CN=x, O=Org, C=US").RawData));
-        Assert.False(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("CN=x, O=Org2, C=US").RawData));
-        Assert.False(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("C=US").RawData));
-        Assert.True(ChainNameConstraints.DirectoryNameMatches(new X500DistinguishedName("").RawData, org));
+        await Assert.That(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("CN=x, O=Org, C=US").RawData)).IsTrue();
+        await Assert.That(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("CN=x, O=Org2, C=US").RawData)).IsFalse();
+        await Assert.That(ChainNameConstraints.DirectoryNameMatches(org, new X500DistinguishedName("C=US").RawData)).IsFalse();
+        await Assert.That(ChainNameConstraints.DirectoryNameMatches(new X500DistinguishedName("").RawData, org)).IsTrue();
     }
 
     // ---------------------------------------------------------------- certificate policies
 
-    [Fact]
-    public void Critical_Certificate_Policies_On_Every_Cert_Yield_Valid_Policies()
+    [Test]
+    public async Task Critical_Certificate_Policies_On_Every_Cert_Yield_Valid_Policies()
     {
         var ca = CreateCa(Root, "CN=Policy CA", CertificatePolicies(P1, P2));
         var leaf = CreateLeaf(ca, "CN=leaf", CertificatePolicies(P1));
-        Assert.All(new[] { Root, ca, leaf }, c => Assert.True(c.GetExtension(ChainPolicyProcessing.CertificatePoliciesOid)!.Critical));
+        await Assert.That(new[] { Root, ca, leaf }).All(c => c.GetExtension(ChainPolicyProcessing.CertificatePoliciesOid)!.Critical);
 
         var chain = CreateChain(ca);
-        Assert.True(chain.Build(leaf), Messages(chain));
-        Assert.Equal([P1], chain.ValidPolicies);
+        await Assert.That(chain.Build(leaf)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ValidPolicies).IsEquivalentTo(new[] { P1 }, CollectionOrdering.Matching);
 
         // The user's acceptable set intersects the result.
         var explicitP1 = CreateChain(policy => { policy.CertificatePolicy.Add(new Oid(P1)); policy.RequireExplicitPolicy = true; }, ca);
-        Assert.True(explicitP1.Build(leaf), Messages(explicitP1));
-        Assert.Equal([P1], explicitP1.ValidPolicies);
+        await Assert.That(explicitP1.Build(leaf)).IsTrue().Because(Messages(explicitP1));
+        await Assert.That(explicitP1.ValidPolicies).IsEquivalentTo(new[] { P1 }, CollectionOrdering.Matching);
 
         var explicitP2 = CreateChain(policy => { policy.CertificatePolicy.Add(new Oid(P2)); policy.RequireExplicitPolicy = true; }, ca);
-        Assert.False(explicitP2.Build(leaf));
-        Assert.Empty(explicitP2.ValidPolicies);
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, explicitP2.ChainElements[0].Status);
+        await Assert.That(explicitP2.Build(leaf)).IsFalse();
+        await Assert.That(explicitP2.ValidPolicies).IsEmpty();
+        await Assert.That(explicitP2.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
 
         // Without RequireExplicitPolicy a mismatch is not an error, just an empty result.
         var lenientP2 = CreateChain(policy => policy.CertificatePolicy.Add(new Oid(P2)), ca);
-        Assert.True(lenientP2.Build(leaf), Messages(lenientP2));
-        Assert.Empty(lenientP2.ValidPolicies);
+        await Assert.That(lenientP2.Build(leaf)).IsTrue().Because(Messages(lenientP2));
+        await Assert.That(lenientP2.ValidPolicies).IsEmpty();
     }
 
-    [Fact]
-    public void RequireExplicitPolicy_Zero_On_Intermediate_Rejects_Leaf_Without_Policies()
+    [Test]
+    public async Task RequireExplicitPolicy_Zero_On_Intermediate_Rejects_Leaf_Without_Policies()
     {
         var ca = CreateCa(Root, "CN=Explicit CA", CertificatePolicies(P1), PolicyConstraints(requireExplicitPolicy: 0, inhibitPolicyMapping: null));
         var noPolicies = CreateLeaf(ca, "CN=none");
         var withPolicy = CreateLeaf(ca, "CN=p1", CertificatePolicies(P1));
 
         var chain = CreateChain(ca);
-        Assert.False(chain.Build(noPolicies));
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, chain.ChainElements[0].Status);
-        Assert.Equal(X509ChainStatusFlags.NoError, chain.ChainElements[1].Status);
+        await Assert.That(chain.Build(noPolicies)).IsFalse();
+        await Assert.That(chain.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
+        await Assert.That(chain.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.NoError);
 
-        Assert.True(chain.Build(withPolicy), Messages(chain));
-        Assert.Equal([P1], chain.ValidPolicies);
+        await Assert.That(chain.Build(withPolicy)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ValidPolicies).IsEquivalentTo(new[] { P1 }, CollectionOrdering.Matching);
 
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreInvalidPolicy;
-        Assert.True(chain.Build(noPolicies));
+        await Assert.That(chain.Build(noPolicies)).IsTrue();
     }
 
-    [Fact]
-    public void Policy_Mapping_And_Its_Inhibition()
+    [Test]
+    public async Task Policy_Mapping_And_Its_Inhibition()
     {
         // The CA asserts P1 (its issuer's domain) and maps it to P2 (its subjects' domain).
         var mappingCa = CreateCa(Root, "CN=Mapping CA", CertificatePolicies(P1), PolicyMappings((P1, P2)));
@@ -335,25 +335,25 @@ public class ChainValidationTests
         }
 
         var chain = CreateChain(RequireP1, mappingCa);
-        Assert.True(chain.Build(leaf), Messages(chain));
-        Assert.Equal([P1], chain.ValidPolicies); // reported in the anchor's domain
+        await Assert.That(chain.Build(leaf)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ValidPolicies).IsEquivalentTo(new[] { P1 }, CollectionOrdering.Matching); // reported in the anchor's domain
 
         // initial-policy-mapping-inhibit: the mapped node is deleted, so nothing is valid for P1.
         var inhibited = CreateChain(policy => { RequireP1(policy); policy.InhibitPolicyMapping = true; }, mappingCa);
-        Assert.False(inhibited.Build(leaf));
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, inhibited.ChainElements[0].Status);
+        await Assert.That(inhibited.Build(leaf)).IsFalse();
+        await Assert.That(inhibited.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
 
         // policyConstraints inhibitPolicyMapping = 0 on a CA above the mapping CA has the same effect.
         var upper = CreateCa(Root, "CN=No Mapping CA", CertificatePolicies(P1), PolicyConstraints(requireExplicitPolicy: null, inhibitPolicyMapping: 0));
         var lowerMapping = CreateCa(upper, "CN=Lower Mapping CA", CertificatePolicies(P1), PolicyMappings((P1, P2)));
         var lowerLeaf = CreateLeaf(lowerMapping, "CN=mapped2", CertificatePolicies(P2));
         var byExtension = CreateChain(RequireP1, upper, lowerMapping);
-        Assert.False(byExtension.Build(lowerLeaf));
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, byExtension.ChainElements[0].Status);
+        await Assert.That(byExtension.Build(lowerLeaf)).IsFalse();
+        await Assert.That(byExtension.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
     }
 
-    [Fact]
-    public void InhibitAnyPolicy_Blocks_AnyPolicy_In_Leaf()
+    [Test]
+    public async Task InhibitAnyPolicy_Blocks_AnyPolicy_In_Leaf()
     {
         var inhibiting = CreateCa(Root, "CN=Inhibit CA", CertificatePolicies(AnyPolicy), InhibitAnyPolicy(0));
         var permissive = CreateCa(Root, "CN=AnyPolicy CA", CertificatePolicies(AnyPolicy));
@@ -362,44 +362,44 @@ public class ChainValidationTests
 
         // Control: anyPolicy throughout is valid for anyPolicy, and satisfies a specific initial policy.
         var control = CreateChain(permissive);
-        Assert.True(control.Build(leafUnderPermissive), Messages(control));
-        Assert.Equal([AnyPolicy], control.ValidPolicies);
+        await Assert.That(control.Build(leafUnderPermissive)).IsTrue().Because(Messages(control));
+        await Assert.That(control.ValidPolicies).IsEquivalentTo(new[] { AnyPolicy }, CollectionOrdering.Matching);
         var controlP1 = CreateChain(policy => { policy.CertificatePolicy.Add(new Oid(P1)); policy.RequireExplicitPolicy = true; }, permissive);
-        Assert.True(controlP1.Build(leafUnderPermissive), Messages(controlP1));
-        Assert.Equal([P1], controlP1.ValidPolicies);
+        await Assert.That(controlP1.Build(leafUnderPermissive)).IsTrue().Because(Messages(controlP1));
+        await Assert.That(controlP1.ValidPolicies).IsEquivalentTo(new[] { P1 }, CollectionOrdering.Matching);
 
         // inhibitAnyPolicy SkipCerts 0: the leaf's anyPolicy no longer matches anything.
         var chain = CreateChain(inhibiting);
-        Assert.True(chain.Build(leafUnderInhibiting), Messages(chain));
-        Assert.Empty(chain.ValidPolicies);
+        await Assert.That(chain.Build(leafUnderInhibiting)).IsTrue().Because(Messages(chain));
+        await Assert.That(chain.ValidPolicies).IsEmpty();
 
         var strict = CreateChain(policy => policy.RequireExplicitPolicy = true, inhibiting);
-        Assert.False(strict.Build(leafUnderInhibiting));
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, strict.ChainElements[0].Status);
+        await Assert.That(strict.Build(leafUnderInhibiting)).IsFalse();
+        await Assert.That(strict.ChainElements[0].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
 
         // The initial input inhibits anyPolicy from the start, even in the permissive CA.
         var inhibitedByInput = CreateChain(policy => { policy.InhibitAnyPolicy = true; policy.RequireExplicitPolicy = true; }, permissive);
-        Assert.False(inhibitedByInput.Build(leafUnderPermissive));
-        Assert.Equal(X509ChainStatusFlags.NoIssuanceChainPolicy, inhibitedByInput.ChainElements[1].Status);
+        await Assert.That(inhibitedByInput.Build(leafUnderPermissive)).IsFalse();
+        await Assert.That(inhibitedByInput.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.NoIssuanceChainPolicy);
     }
 
-    [Fact]
-    public void Mapping_AnyPolicy_Is_Rejected()
+    [Test]
+    public async Task Mapping_AnyPolicy_Is_Rejected()
     {
         var ca = CreateCa(Root, "CN=Bad Mapping CA", CertificatePolicies(P1), PolicyMappings((AnyPolicy, P2)));
         var leaf = CreateLeaf(ca, "CN=x", CertificatePolicies(P2));
 
         var chain = CreateChain(ca);
-        Assert.False(chain.Build(leaf));
-        Assert.Equal(X509ChainStatusFlags.InvalidPolicyConstraints, chain.ChainElements[1].Status);
-        Assert.Contains(chain.ChainStatusMessages, m => m.Contains("anyPolicy"));
+        await Assert.That(chain.Build(leaf)).IsFalse();
+        await Assert.That(chain.ChainElements[1].Status).IsEqualTo(X509ChainStatusFlags.InvalidPolicyConstraints);
+        await Assert.That(chain.ChainStatusMessages).Contains(m => m.Contains("anyPolicy"));
     }
 
-    [Fact]
-    public void Certificate_Policies_Parser_Skips_Qualifiers_And_Rejects_Duplicates()
+    [Test]
+    public async Task Certificate_Policies_Parser_Skips_Qualifiers_And_Rejects_Duplicates()
     {
         byte[] value = CertificatePolicies(P1, AnyPolicy).RawData;
-        Assert.Equal([P1, AnyPolicy], ChainPolicyProcessing.ParseCertificatePolicies(value));
+        await Assert.That(ChainPolicyProcessing.ParseCertificatePolicies(value)).IsEquivalentTo(new[] { P1, AnyPolicy }, CollectionOrdering.Matching);
 
         var writer = new AsnWriter(AsnEncodingRules.DER);
         using (writer.PushSequence())
@@ -413,7 +413,7 @@ public class ChainValidationTests
             }
         }
 
-        Assert.Throws<AsnContentException>(() => ChainPolicyProcessing.ParseCertificatePolicies(writer.Encode()));
+        Assert.ThrowsExactly<AsnContentException>(() => ChainPolicyProcessing.ParseCertificatePolicies(writer.Encode()));
     }
 
     // ---------------------------------------------------------------- helpers: certificates and chains

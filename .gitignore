@@ -572,3 +572,6 @@ gmon.out
 # would otherwise drop its arm64/ sources ([Aa][Rr][Mm]64/) and NIST KAT files (*.rsp).
 !/native/the-sqisign/**/[Aa][Rr][Mm]64/
 !/native/the-sqisign/KAT/*.rsp
+
+# CI cache volumes (eng/ci)
+.cache/

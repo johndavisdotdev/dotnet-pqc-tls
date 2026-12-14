@@ -4,13 +4,13 @@ using PqcCrypto.SQISign;
 
 namespace PqcCrypto.Tests;
 
-public class SQISignTests(ITestOutputHelper output)
+public class SQISignTests
 {
-    public static TheoryData<SQISignLevel> Levels => [SQISignLevel.Level_I, SQISignLevel.Level_III, SQISignLevel.Level_V];
+    public static IEnumerable<SQISignLevel> Levels() => [SQISignLevel.Level_I, SQISignLevel.Level_III, SQISignLevel.Level_V];
 
-    [Theory]
-    [MemberData(nameof(Levels))]
-    public void KeyGen_Sign_Verify_RoundTrips(SQISignLevel level)
+    [Test]
+    [MethodDataSource(nameof(Levels))]
+    public async Task KeyGen_Sign_Verify_RoundTrips(SQISignLevel level)
     {
         using var generator = new SQISignKeyPairGenerator(level);
         var sw = Stopwatch.StartNew();
@@ -24,115 +24,117 @@ public class SQISignTests(ITestOutputHelper output)
         sw.Restart();
         bool ok = pair.PublicKey.Verify(message, signature);
         var verify = sw.Elapsed;
-        output.WriteLine($"{level}: pk={pair.PublicKey.KeySize}B sk={pair.PrivateKey.KeySize}B sig={signature.Length}B keygen={keygen.TotalMilliseconds:F1}ms sign={sign.TotalMilliseconds:F1}ms verify={verify.TotalMilliseconds:F1}ms");
+        TestContext.Current?.OutputWriter.WriteLine($"{level}: pk={pair.PublicKey.KeySize}B sk={pair.PrivateKey.KeySize}B sig={signature.Length}B keygen={keygen.TotalMilliseconds:F1}ms sign={sign.TotalMilliseconds:F1}ms verify={verify.TotalMilliseconds:F1}ms");
 
-        Assert.True(ok);
-        Assert.Equal(SQISignParameters.SignatureSize(level), signature.Length);
+        await Assert.That(ok).IsTrue();
+        await Assert.That(signature.Length).IsEqualTo(SQISignParameters.SignatureSize(level));
 
         message[0] ^= 1;
-        Assert.False(pair.PublicKey.Verify(message, signature));
+        await Assert.That(pair.PublicKey.Verify(message, signature)).IsFalse();
         message[0] ^= 1;
         signature[^1] ^= 0x40;
-        Assert.False(pair.PublicKey.Verify(message, signature));
-        Assert.False(pair.PublicKey.Verify(message, signature.AsSpan(1)));
+        await Assert.That(pair.PublicKey.Verify(message, signature)).IsFalse();
+        await Assert.That(pair.PublicKey.Verify(message, signature.AsSpan(1))).IsFalse();
     }
 
-    [Fact]
-    public void Signature_From_Other_Key_Does_Not_Verify()
+    [Test]
+    public async Task Signature_From_Other_Key_Does_Not_Verify()
     {
         using var generator = new SQISignKeyPairGenerator(SQISignLevel.Level_I);
         using var a = generator.GenerateKeyPair();
         using var b = generator.GenerateKeyPair();
-        Assert.False(a.PublicKey.Equals(b.PublicKey));
+        await Assert.That(a.PublicKey.Equals(b.PublicKey)).IsFalse();
         var sig = a.PrivateKey.Sign("m"u8);
-        Assert.False(b.PublicKey.Verify("m"u8, sig));
+        await Assert.That(b.PublicKey.Verify("m"u8, sig)).IsFalse();
     }
 
-    [Fact]
-    public void Empty_Message_Can_Be_Signed()
+    [Test]
+    public async Task Empty_Message_Can_Be_Signed()
     {
         using var pair = new SQISignKeyPairGenerator(SQISignLevel.Level_I).GenerateKeyPair();
         var sig = pair.PrivateKey.Sign(ReadOnlySpan<byte>.Empty);
-        Assert.True(pair.PublicKey.Verify(ReadOnlySpan<byte>.Empty, sig));
+        await Assert.That(pair.PublicKey.Verify(ReadOnlySpan<byte>.Empty, sig)).IsTrue();
     }
 
-    [Theory]
-    [MemberData(nameof(Levels))]
-    public void Pem_RoundTrips(SQISignLevel level)
+    [Test]
+    [MethodDataSource(nameof(Levels))]
+    public async Task Pem_RoundTrips(SQISignLevel level)
     {
         using var pair = new SQISignKeyPairGenerator(level).GenerateKeyPair();
 
         string pubPem = pair.PublicKey.WriteToPem();
-        Assert.StartsWith("-----BEGIN PUBLIC KEY-----", pubPem);
+        await Assert.That(pubPem).StartsWith("-----BEGIN PUBLIC KEY-----");
         var pub = SQISignPublicKey.FromPem(pubPem);
-        Assert.Equal(pair.PublicKey, pub);
-        Assert.Equal(SQISignOids.GetOidValue(level), pub.Oid);
+        await Assert.That(pub).IsEqualTo(pair.PublicKey);
+        await Assert.That(pub.Oid).IsEqualTo(SQISignOids.GetOidValue(level));
 
         string privPem = pair.PrivateKey.ToPKCS8();
-        Assert.StartsWith("-----BEGIN PRIVATE KEY-----", privPem);
+        await Assert.That(privPem).StartsWith("-----BEGIN PRIVATE KEY-----");
         using var priv = SQISignPrivateKey.FromPem(privPem);
-        Assert.Equal(pair.PrivateKey.ExportRaw(), priv.ExportRaw());
-        Assert.Equal(pair.PublicKey, priv.PublicKey);
+        await Assert.That(priv.ExportRaw()).IsEquivalentTo(pair.PrivateKey.ExportRaw(), CollectionOrdering.Matching);
+        await Assert.That(priv.PublicKey).IsEqualTo(pair.PublicKey);
 
         string encPem = pair.PrivateKey.ToEncryptedPKCS8("correct horse");
-        Assert.StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----", encPem);
+        await Assert.That(encPem).StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----");
         using var dec = SQISignPrivateKey.FromPem(encPem, "correct horse");
-        Assert.Equal(pair.PrivateKey.ExportRaw(), dec.ExportRaw());
-        Assert.ThrowsAny<CryptographicException>(() => SQISignPrivateKey.FromPem(encPem, "wrong"));
-        Assert.ThrowsAny<CryptographicException>(() => SQISignPrivateKey.FromPem(encPem));
+        await Assert.That(dec.ExportRaw()).IsEquivalentTo(pair.PrivateKey.ExportRaw(), CollectionOrdering.Matching);
+        Assert.Throws<CryptographicException>(() => SQISignPrivateKey.FromPem(encPem, "wrong"));
+        Assert.Throws<CryptographicException>(() => SQISignPrivateKey.FromPem(encPem));
 
         // A key decoded from PEM still signs correctly.
-        Assert.True(pub.Verify("x"u8, dec.Sign("x"u8)));
+        await Assert.That(pub.Verify("x"u8, dec.Sign("x"u8))).IsTrue();
     }
 
-    [Fact]
-    public void Spki_Uses_Expected_Oid_Without_Parameters()
+    [Test]
+    public async Task Spki_Uses_Expected_Oid_Without_Parameters()
     {
         using var pair = new SQISignKeyPairGenerator(SQISignLevel.Level_V).GenerateKeyPair();
         var spki = pair.PublicKey.ExportSubjectPublicKeyInfo();
         var reader = new System.Formats.Asn1.AsnReader(spki, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence();
         var alg = reader.ReadSequence();
-        Assert.Equal("1.3.6.1.4.1.66221.13", alg.ReadObjectIdentifier());
-        Assert.False(alg.HasData);
+        await Assert.That(alg.ReadObjectIdentifier()).IsEqualTo("1.3.6.1.4.1.66221.13");
+        await Assert.That(alg.HasData).IsFalse();
     }
 
-    [Fact]
-    public void KeyGen_Is_Deterministic_Given_The_Random_Source()
+    [Test]
+    public async Task KeyGen_Is_Deterministic_Given_The_Random_Source()
     {
         using var a = new SQISignKeyPairGenerator(SQISignLevel.Level_I, new CountingRandom()).GenerateKeyPair();
         using var b = new SQISignKeyPairGenerator(SQISignLevel.Level_I, new CountingRandom()).GenerateKeyPair();
-        Assert.Equal(a.PrivateKey.ExportRaw(), b.PrivateKey.ExportRaw());
+        await Assert.That(b.PrivateKey.ExportRaw()).IsEquivalentTo(a.PrivateKey.ExportRaw(), CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Random_Source_Failure_Propagates_And_Fails_Closed()
+    [Test]
+    public async Task Random_Source_Failure_Propagates_And_Fails_Closed()
     {
         using var generator = new SQISignKeyPairGenerator(SQISignLevel.Level_I, new FailingRandom());
-        var ex = Assert.Throws<CryptographicException>(() => generator.GenerateKeyPair());
-        Assert.IsType<InvalidOperationException>(ex.InnerException);
+        var ex = Assert.ThrowsExactly<CryptographicException>(() => generator.GenerateKeyPair());
+        await Assert.That(ex.InnerException).IsTypeOf<InvalidOperationException>();
 
         using var pair = new SQISignKeyPairGenerator(SQISignLevel.Level_I).GenerateKeyPair();
-        Assert.Throws<CryptographicException>(() => pair.PrivateKey.Sign("m"u8, new FailingRandom()));
+        Assert.ThrowsExactly<CryptographicException>(() => pair.PrivateKey.Sign("m"u8, new FailingRandom()));
     }
 
-    [Fact]
+    [Test]
     public void Disposed_Private_Key_Cannot_Be_Used()
     {
         var pair = new SQISignKeyPairGenerator(SQISignLevel.Level_I).GenerateKeyPair();
         pair.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => pair.PrivateKey.Sign("m"u8));
-        Assert.Throws<ObjectDisposedException>(() => pair.PrivateKey.ToPKCS8());
+        Assert.ThrowsExactly<ObjectDisposedException>(() => pair.PrivateKey.Sign("m"u8));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => pair.PrivateKey.ToPKCS8());
     }
 
-    [Fact]
-    public void Concurrent_Signing_Is_Safe()
+    [Test]
+    public async Task Concurrent_Signing_Is_Safe()
     {
         using var pair = new SQISignKeyPairGenerator(SQISignLevel.Level_I).GenerateKeyPair();
+        var verified = new bool[16];
         Parallel.For(0, 16, i =>
         {
             byte[] m = BitConverter.GetBytes(i);
-            Assert.True(pair.PublicKey.Verify(m, pair.PrivateKey.Sign(m)));
+            verified[i] = pair.PublicKey.Verify(m, pair.PrivateKey.Sign(m));
         });
+        await Assert.That(verified).All(v => v);
     }
 
     private sealed class CountingRandom : IRandom

@@ -1,0 +1,11 @@
+# Bootstrap: works out the package version for this build (eng/ci/version.sh) and uploads the real pipeline,
+# .buildkite/ci.yml, with it. Set this pipeline's steps in Buildkite to:  buildkite-agent pipeline upload
+steps:
+  - label: ":pipeline: Upload"
+    agents:
+      queue: linux-small
+    command: |
+      export PQC_VERSION="$(eng/ci/version.sh)"
+      echo "Package version: $PQC_VERSION"
+      buildkite-agent meta-data set pqc-version "$PQC_VERSION"
+      buildkite-agent pipeline upload .buildkite/ci.yml

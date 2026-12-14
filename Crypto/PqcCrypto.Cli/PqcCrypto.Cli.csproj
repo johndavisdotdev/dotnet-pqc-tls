@@ -1,7 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
+        <Description>A post-quantum certificate authority tool (pqc): keys, CSRs and X.509 certificates signed with SQIsign or QR-UOV, and ML-KEM encryption certificates.</Description>
+        <ToolCommandName>pqc</ToolCommandName>
         <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
@@ -29,5 +31,14 @@
       <PackageReference Include="Spectre.Console" />
       <PackageReference Include="Spectre.Console.Cli" />
     </ItemGroup>
+
+  <!-- dotnet tool packaging (build-packages.ps1): the native libraries the tool loads. -->
+  <ItemGroup>
+    <PqcToolNativeLibrary Include="pqcmlkem" />
+    <PqcToolNativeLibrary Include="pqcsqisign_p324_3;pqcsqisign_p500_27;pqcsqisign_p664_17" />
+    <PqcToolNativeLibrary Include="pqcqruov_1q127L10;pqcqruov_3q127L10;pqcqruov_5q127L10" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\Packaging\DotnetTool.targets" />
 
 </Project>

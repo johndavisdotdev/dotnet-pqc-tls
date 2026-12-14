@@ -1,0 +1,192 @@
+# dotnet-pqc-tls CI, uploaded by .buildkite/pipeline.yml with PQC_VERSION set (eng/ci/version.sh).
+#
+#   native ──► pack ──► smoke (Linux distros × amd64/arm64, macOS, Windows) ──► publish (v* tags only)
+#   tests (Linux amd64/arm64, macOS) ──► coverage (report, annotation, badge)
+#
+# Every main, branch and pull-request build builds, tests, packs and smoke-tests; only a green v* tag build publishes
+# to nuget.org, with the version from the tag. Runs on Buildkite hosted agents (cluster queues linux-*, macos-*,
+# windows-*). Secrets (cluster secrets): TEST_ENGINE_TOKEN (the Test Engine suite's API token), NUGET_API_KEY, and
+# optionally COVERAGE_GIST_TOKEN (a GitHub token with only the gist scope, for the coverage badge).
+
+env:
+  PQC_VERSION: "$PQC_VERSION"
+  COVERAGE_GIST_ID: "630a44a4eddded3bd933e05d89649f97"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+steps:
+  - group: ":hammer_and_wrench: Native libraries"
+    key: native
+    steps:
+      - label: ":docker: linux-x64, linux-arm64, win-x64 + notices"
+        key: native-docker
+        agents:
+          queue: linux-large
+        command: eng/ci/native-docker.sh
+        cache:
+          name: native-docker
+          paths:
+            - .cache
+          size: 30g
+        artifact_paths:
+          - "artifacts/package-native/**/*"
+        timeout_in_minutes: 90
+
+      - label: ":mac: osx-arm64, osx-x64"
+        key: native-macos
+        agents:
+          queue: macos-medium
+        command: |
+          source eng/ci/setup-macos.sh --rust --pwsh
+          pwsh ./build-packages.ps1 -Version "$PQC_VERSION" -RuntimeIdentifiers osx-arm64,osx-x64 -SkipDockerNative -SkipPack
+        artifact_paths:
+          - "artifacts/package-native/osx-*/*"
+        timeout_in_minutes: 60
+
+  - group: ":test_tube: Tests"
+    key: tests
+    steps:
+      - label: ":linux: Tests linux-{{matrix.arch}}"
+        key: tests-linux
+        agents:
+          queue: "{{matrix.queue}}"
+        matrix:
+          setup:
+            arch: [x64]
+            queue: [linux-large]
+          adjustments:
+            - with: { arch: arm64, queue: linux-arm64-large }
+        command: eng/ci/test-docker.sh
+        cache:
+          name: "tests-linux-{{matrix.arch}}"
+          paths:
+            - .cache
+            - native/mlkem/target
+            - native/tls_shim/target
+          size: 40g
+        secrets:
+          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+        plugins:
+          - test-collector#v1.12.0:
+              files: "artifacts/test-results/junit/*.xml"
+              format: junit
+              tags:
+                - "platform=linux-{{matrix.arch}}"
+        artifact_paths:
+          - "artifacts/test-results/**/*"
+        timeout_in_minutes: 90
+
+      - label: ":mac: Tests osx-arm64"
+        key: tests-macos
+        agents:
+          queue: macos-medium
+        command: |
+          source eng/ci/setup-macos.sh --dotnet --rust
+          eng/ci/test.sh
+        secrets:
+          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+        plugins:
+          - test-collector#v1.12.0:
+              files: "artifacts/test-results/junit/*.xml"
+              format: junit
+              tags:
+                - "platform=osx-arm64"
+        artifact_paths:
+          - "artifacts/test-results/**/*"
+        timeout_in_minutes: 90
+
+  - label: ":bar_chart: Coverage"
+    key: coverage
+    depends_on: tests
+    allow_dependency_failure: true
+    agents:
+      queue: linux-small
+    # eng/ci/coverage.ps1 reads the optional COVERAGE_GIST_TOKEN secret itself (buildkite-agent secret get), so the
+    # step works before the secret exists.
+    command: pwsh eng/ci/coverage.ps1
+    plugins:
+      - artifacts#v1.11.0:
+          download: "artifacts/test-results/coverage/*"
+      - docker#v5.15.0:
+          image: mcr.microsoft.com/dotnet/sdk:11.0
+          propagate-environment: true
+    artifact_paths:
+      - "artifacts/coverage/**/*"
+
+  - label: ":package: Pack $PQC_VERSION"
+    key: pack
+    depends_on: native
+    agents:
+      queue: linux-medium
+    command: pwsh ./build-packages.ps1 -Version "$PQC_VERSION" -SkipNative
+    plugins:
+      - artifacts#v1.11.0:
+          download: "artifacts/package-native/**/*"
+      - docker#v5.15.0:
+          image: mcr.microsoft.com/dotnet/sdk:11.0
+          propagate-environment: true
+    artifact_paths:
+      - "artifacts/packages/*"
+
+  - group: ":fire: Smoke tests"
+    key: smoke
+    depends_on: pack
+    steps:
+      - label: ":linux: Smoke {{matrix.distro}} {{matrix.arch}}"
+        agents:
+          queue: "{{matrix.queue}}"
+        matrix:
+          setup:
+            distro: ["11.0", "11.0-resolute", "11.0-azurelinux3.0"]
+            arch: [x64]
+            queue: [linux-medium]
+          adjustments:
+            - with: { distro: "11.0", arch: arm64, queue: linux-arm64-medium }
+            - with: { distro: "11.0-resolute", arch: arm64, queue: linux-arm64-medium }
+            - with: { distro: "11.0-azurelinux3.0", arch: arm64, queue: linux-arm64-medium }
+        command: pwsh eng/ci/smoke.ps1
+        plugins:
+          - artifacts#v1.11.0:
+              download: "artifacts/packages/*"
+          - docker#v5.15.0:
+              image: "mcr.microsoft.com/dotnet/sdk:{{matrix.distro}}"
+              propagate-environment: true
+
+      - label: ":mac: Smoke macOS osx-arm64"
+        agents:
+          queue: macos-medium
+        command: |
+          source eng/ci/setup-macos.sh --dotnet --pwsh
+          buildkite-agent artifact download "artifacts/packages/*" .
+          pwsh eng/ci/smoke.ps1
+
+      - label: ":windows: Smoke Windows win-x64"
+        agents:
+          queue: windows-medium
+        env:
+          PQC_INSTALL_DOTNET: "1"
+        command: |
+          buildkite-agent artifact download "artifacts/packages/*" .
+          powershell -NoProfile -ExecutionPolicy Bypass -File eng/ci/smoke.ps1
+
+  - label: ":nuget: Publish $PQC_VERSION"
+    key: publish
+    if: build.tag =~ /^v[0-9]/
+    depends_on:
+      - smoke
+      - tests
+    agents:
+      queue: linux-small
+    command: pwsh ./build-packages.ps1 -Version "$PQC_VERSION" -SkipNative -SkipPack -Publish
+    secrets:
+      - NUGET_API_KEY
+    plugins:
+      - artifacts#v1.11.0:
+          download: "artifacts/packages/*"
+      - docker#v5.15.0:
+          image: mcr.microsoft.com/dotnet/sdk:11.0
+          environment:
+            - NUGET_API_KEY
+            - PQC_VERSION
+    concurrency: 1
+    concurrency_group: dotnet-pqc-tls/publish

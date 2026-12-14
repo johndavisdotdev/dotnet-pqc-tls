@@ -1,0 +1,6 @@
+# `cargo nextest run --profile ci` (eng/ci/test.sh): JUnit for Buildkite Test Engine, at <target dir>/nextest/ci/junit.xml.
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"

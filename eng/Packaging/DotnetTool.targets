@@ -1,0 +1,76 @@
+<!--
+  Packaging for the dotnet-pqc-tls command-line tools (pqc, pqsqi-curl) as RID-specific .NET tools: one small pointer
+  package plus one framework-dependent package per runtime identifier, each carrying that platform's native libraries
+  next to the tool's assemblies. `dotnet tool install` picks the package for the machine it runs on.
+  Import it at the end of the tool's project and list the native libraries it loads, by base name:
+
+    <ItemGroup>
+      <PqcToolNativeLibrary Include="pqcmlkem" />
+    </ItemGroup>
+    <Import Project="..\..\eng\Packaging\DotnetTool.targets" />
+
+  The tool settings apply only when packing from prebuilt native libraries (PqcPrebuiltNative=true, which
+  build-packages.ps1 sets), so normal builds and Native AOT publishing are unaffected. Packing needs the native
+  libraries and the notices from $(PqcNativePackageDirectory), exactly like NuGetPackage.targets; build-packages.ps1
+  writes both. A tool bundles its dependencies, so its license expression and THIRD-PARTY-NOTICES.txt cover all the
+  native code it carries (notices/<project name>.license and .txt).
+-->
+<Project>
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId Condition="'$(PackageId)' == '' or '$(PackageId)' == '$(AssemblyName)'">$(MSBuildProjectName)</PackageId>
+    <Authors>John Davis</Authors>
+    <Copyright>Copyright (c) 2026 John Davis</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags Condition="'$(PackageTags)' == ''">post-quantum;pqc;tls;ml-kem;sqisign;qr-uov;cryptography;dotnet-tool</PackageTags>
+
+    <PqcPackageRuntimeIdentifiers Condition="'$(PqcPackageRuntimeIdentifiers)' == ''">linux-x64;linux-arm64;win-x64;osx-x64;osx-arm64</PqcPackageRuntimeIdentifiers>
+    <PqcNativePackageDirectory Condition="'$(PqcNativePackageDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\artifacts\package-native\</PqcNativePackageDirectory>
+    <PqcNativePackageDirectory>$([MSBuild]::NormalizeDirectory('$(PqcNativePackageDirectory)'))</PqcNativePackageDirectory>
+    <_PqcNoticesBase>$(PqcNativePackageDirectory)notices/$(MSBuildProjectName)</_PqcNoticesBase>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PqcPrebuiltNative)' == 'true'">
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName Condition="'$(ToolCommandName)' == ''">$(AssemblyName)</ToolCommandName>
+    <!-- Unescaped: on a command line the list arrives as linux-x64%3Bwin-x64 (a literal ; would split -p:). -->
+    <RuntimeIdentifiers>$([MSBuild]::Unescape($(PqcPackageRuntimeIdentifiers)))</RuntimeIdentifiers>
+    <ToolPackageRuntimeIdentifiers>$(RuntimeIdentifiers)</ToolPackageRuntimeIdentifiers>
+    <!-- Framework-dependent: `dotnet tool` already needs the .NET runtime, and the runtime would add ~70 MB per RID.
+         Native AOT needs the target OS to build on, so the packages are CoreCLR builds. -->
+    <SelfContained>false</SelfContained>
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PackageLicenseExpression Condition="Exists('$(_PqcNoticesBase).license')">$([System.IO.File]::ReadAllText('$(_PqcNoticesBase).license').Trim())</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PqcPrebuiltNative)' == 'true'">
+    <None Include="$(_PqcNoticesBase).txt" Pack="true" PackagePath="THIRD-PARTY-NOTICES.txt" Visible="false" />
+  </ItemGroup>
+
+  <!-- The RID-specific inner builds: put that platform's native libraries next to the tool's assemblies. -->
+  <PropertyGroup Condition="'$(PqcPrebuiltNative)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <_PqcToolNativePrefix>lib</_PqcToolNativePrefix>
+    <_PqcToolNativePrefix Condition="$(RuntimeIdentifier.StartsWith('win-'))"></_PqcToolNativePrefix>
+    <_PqcToolNativeExtension Condition="$(RuntimeIdentifier.StartsWith('win-'))">.dll</_PqcToolNativeExtension>
+    <_PqcToolNativeExtension Condition="$(RuntimeIdentifier.StartsWith('osx-'))">.dylib</_PqcToolNativeExtension>
+    <_PqcToolNativeExtension Condition="$(RuntimeIdentifier.StartsWith('linux-'))">.so</_PqcToolNativeExtension>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_PqcToolNativeExtension)' != ''">
+    <_PqcToolNativeFile Include="@(PqcToolNativeLibrary->'$(PqcNativePackageDirectory)$(RuntimeIdentifier)/$(_PqcToolNativePrefix)%(Identity)$(_PqcToolNativeExtension)')" />
+    <None Include="@(_PqcToolNativeFile)" Link="%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="_PqcCheckToolPackageInputs" BeforeTargets="Build" Condition="'$(PqcPrebuiltNative)' == 'true'">
+    <Error Condition="!Exists('$(_PqcNoticesBase).txt') or !Exists('$(_PqcNoticesBase).license')"
+           Text="Third-party notices or license expression for the tool not found: $(_PqcNoticesBase).txt/.license. Build the native libraries first (build-packages.ps1), which writes them." />
+    <Error Condition="'$(RuntimeIdentifier)' != '' and '$(_PqcToolNativeExtension)' == ''"
+           Text="The tool packages support only win-*, osx-* and linux-* runtime identifiers: '$(RuntimeIdentifier)'." />
+    <Error Condition="'%(_PqcToolNativeFile.Identity)' != '' and !Exists('%(_PqcToolNativeFile.Identity)')"
+           Text="Native library for the tool not found: %(_PqcToolNativeFile.Identity). Build the native libraries first (build-packages.ps1)." />
+  </Target>
+
+</Project>

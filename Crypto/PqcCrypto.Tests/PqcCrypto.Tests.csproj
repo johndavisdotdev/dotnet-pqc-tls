@@ -9,15 +9,14 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="xunit.v3" />
+        <PackageReference Include="TUnit" />
     </ItemGroup>
 
     <ItemGroup>
-        <Using Include="Xunit" />
+        <Using Include="TUnit.Assertions.Enums" />
     </ItemGroup>
 
     <ItemGroup>
-        
         <ProjectReference Include="..\PqcCrypto\PqcCrypto.csproj" />
         <ProjectReference Include="..\PqcCrypto.SQISign\PqcCrypto.SQISign.csproj" />
         <ProjectReference Include="..\PqcCrypto.QRUOV\PqcCrypto.QRUOV.csproj" />

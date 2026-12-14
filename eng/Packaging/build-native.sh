@@ -226,7 +226,34 @@ including AWS-LC (C code, built by aws-lc-sys)."
         cargo_section tls_shim pqctls
     } >"$dest/PqcTls.Native.txt"
 
+    # The dotnet tools bundle the native libraries of the packages they use; their notices are those packages' combined.
+    tool_notices PqcCrypto.Cli pqc "PqcCrypto.SQISign PqcCrypto.QRUOV PqcCrypto" \
+        'Spectre.Console, Spectre.Console.Cli, NJsonSchema, Namotion.Reflection, Newtonsoft.Json, System.Security.Cryptography.Pkcs'
+    tool_notices PqcCurl pqsqi-curl "PqcCrypto.SQISign PqcCrypto.QRUOV PqcCrypto PqcTls.Native" \
+        'ConsoleAppFramework (source generator), System.Security.Cryptography.Pkcs'
+
     wc -c "$dest"/*.txt "$dest"/*.license
+}
+
+# MIT first, then every other SPDX identifier in the given .license files, once each, joined with AND.
+union_license() {
+    cat "$@" | tr ' ' '\n' | grep . | grep -vx AND | { grep -vx MIT || true; } | sort -u |
+        { echo MIT; cat; } | awk 'NR > 1 { printf " AND " } { printf "%s", $0 } END { print "" }'
+}
+
+tool_notices() { # <package id> <command> <bundled packages> <bundled MIT-licensed managed packages>
+    local dest=$OUT/notices id=$1 command=$2 bundled=$3 managed=$4 p
+    log "notices: $id"
+    union_license $(for p in $bundled; do echo "$dest/$p.license"; done) >"$dest/$id.license"
+    printf '  %-28s %s\n' "$id" "$(cat "$dest/$id.license")"
+    {
+        notice_header "$id" "The $command tool bundles the native libraries of the $(echo "$bundled" | sed 's/ /, /g') packages,
+whose notices follow. It also bundles these managed libraries, each under the MIT License: $managed."
+        for p in $bundled; do
+            printf '\n%s\n%s\n' "$RULE" "$RULE"
+            cat "$dest/$p.txt"
+        done
+    } >"$dest/$id.txt"
 }
 
 for target in "$@"; do
