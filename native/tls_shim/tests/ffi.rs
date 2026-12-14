@@ -559,6 +559,92 @@ fn webtransport_session_datagrams_server_stream_and_close() {
     drop(rt);
 }
 
+/// A server that resets the CONNECT before responding: H3_SETTINGS_ERROR is retried on the same connection, other
+/// codes on a new connection, and a server that keeps resetting fails after a bounded number of connections.
+#[test]
+fn webtransport_connect_retries_a_reset_before_the_response() {
+    use pqctls::ffi::webtransport::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    init();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let server_config =
+        pqctls::tls::quic_server_config(&server_settings(&[b"h3"], pqctls::tls::ClientAuth::None)).unwrap();
+    let endpoint = rt.block_on(async { quinn::Endpoint::server(server_config, "127.0.0.1:0".parse().unwrap()).unwrap() });
+    let port = endpoint.local_addr().unwrap().port();
+    let connections = Arc::new(AtomicUsize::new(0));
+    let flaky_requests = Arc::new(AtomicUsize::new(0));
+    {
+        let connections = connections.clone();
+        let flaky_requests = flaky_requests.clone();
+        rt.spawn(async move {
+            while let Some(incoming) = endpoint.accept().await {
+                let conn = incoming.await.unwrap();
+                connections.fetch_add(1, Ordering::SeqCst);
+                let flaky_requests = flaky_requests.clone();
+                tokio::spawn(async move {
+                    let mut h3 = h3::server::builder()
+                        .enable_webtransport(true)
+                        .enable_extended_connect(true)
+                        .enable_datagram(true)
+                        .max_webtransport_sessions(1)
+                        .build::<_, Bytes>(h3_quinn::Connection::new(conn.clone()))
+                        .await
+                        .unwrap();
+                    while let Ok(Some(resolver)) = h3.accept().await {
+                        let (request, mut connect) = resolver.resolve_request().await.unwrap();
+                        let reset = match request.uri().path() {
+                            // First a SETTINGS error, then a code-0 reset, then a session (on the second connection).
+                            "/flaky" => match flaky_requests.fetch_add(1, Ordering::SeqCst) {
+                                0 => Some(h3::error::Code::H3_SETTINGS_ERROR),
+                                1 => Some(h3::error::Code::from(0)),
+                                _ => None,
+                            },
+                            _ => Some(h3::error::Code::from(0)),
+                        };
+                        if let Some(code) = reset {
+                            connect.stop_sending(code);
+                            connect.stop_stream(code);
+                            continue;
+                        }
+                        connect
+                            .send_response(
+                                http::Response::builder().status(200).header("sec-webtransport-http3-draft", "draft02").body(()).unwrap(),
+                            )
+                            .await
+                            .unwrap();
+                        conn.closed().await;
+                        return;
+                    }
+                });
+            }
+        });
+    }
+
+    let client = new_client();
+    let connect = |path: &str| {
+        let uri = format!("https://localhost:{port}{path}");
+        let (ctx, rx) = op();
+        unsafe { pqc_webtransport_connect(client, uri.as_ptr(), uri.len(), std::ptr::null(), 0, on_done, ctx) };
+        wait(rx)
+    };
+
+    let opened = connect("/flaky");
+    assert_eq!(opened.status, 200, "{}", String::from_utf8_lossy(&opened.data));
+    assert_eq!(flaky_requests.load(Ordering::SeqCst), 3);
+    assert_eq!(connections.load(Ordering::SeqCst), 2, "the SETTINGS error is retried on the same connection");
+    unsafe { pqc_webtransport_free(opened.handle) };
+
+    let failed = connect("/always-reset");
+    let message = String::from_utf8_lossy(&failed.data).into_owned();
+    assert_eq!(failed.status, ffi::PQC_E_PROTOCOL, "{message}");
+    assert!(message.contains("before responding, 3 times"), "{message}");
+    assert_eq!(connections.load(Ordering::SeqCst), 2 + 3);
+
+    unsafe { pqc_client_free(client) };
+    drop(rt);
+}
+
 #[test]
 fn unknown_key_exchange_is_an_argument_error() {
     init();

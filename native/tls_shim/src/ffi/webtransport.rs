@@ -26,6 +26,11 @@ const H3_NO_ERROR: u32 = 0x100;
 /// The header that negotiates draft-02 with Kestrel (and Chromium's implementation).
 const DRAFT02_HEADER: &str = "sec-webtransport-http3-draft02";
 
+/// CONNECT attempts on one connection while the server answers H3_SETTINGS_ERROR (it has not yet seen our SETTINGS).
+const SETTINGS_ATTEMPTS: u32 = 8;
+/// Connections to try while the server resets the CONNECT before responding.
+const CONNECTION_ATTEMPTS: u32 = 3;
+
 type ConnectSend = h3::client::RequestStream<h3_quinn::SendStream<Bytes>, Bytes>;
 
 pub struct Session {
@@ -74,63 +79,114 @@ async fn read_varint(stream: &mut quinn::RecvStream) -> Result<u64, Error> {
     Ok(rest[..length - 1].iter().fold(u64::from(first[0] & 0x3f), |v, b| (v << 8) | u64::from(*b)))
 }
 
+/// Sends the extended CONNECT on `requests`. None when the server reset it before responding, in a way a new
+/// connection may fix; each reset's code is added to `resets`.
+async fn request_session(
+    requests: &mut h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+    uri: &Uri,
+    headers: &http::HeaderMap,
+    resets: &mut Vec<String>,
+) -> Result<Option<(h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>, http::Response<()>)>, Error> {
+    for attempt in 1..=SETTINGS_ATTEMPTS {
+        let mut builder = Request::builder().method(Method::CONNECT).uri(uri.clone());
+        *builder.headers_mut().unwrap() = headers.clone();
+        let mut request = builder.header(DRAFT02_HEADER, "1").body(()).map_err(|e| Error::argument(e.to_string()))?;
+        request.extensions_mut().insert(Protocol::WEB_TRANSPORT);
+        let outcome = async {
+            let mut stream = requests.send_request(request).await?;
+            let response = stream.recv_response().await?;
+            Ok::<_, h3::error::StreamError>((stream, response))
+        }
+        .await;
+        match outcome {
+            Ok(r) => return Ok(Some(r)),
+            Err(h3::error::StreamError::RemoteTerminate { code, .. }) => {
+                resets.push(code.to_string());
+                if code != h3::error::Code::H3_SETTINGS_ERROR {
+                    return Ok(None);
+                }
+                if attempt < SETTINGS_ATTEMPTS {
+                    tokio::time::sleep(Duration::from_millis((20u64 << (attempt - 1)).min(500))).await;
+                }
+            }
+            Err(e) => return Err(Error::classify(&e, PQC_E_PROTOCOL)),
+        }
+    }
+    Ok(None)
+}
+
 impl Session {
     /// Opens a session: a new QUIC connection, then the extended CONNECT request. Non-2xx responses are errors.
+    ///
+    /// Kestrel validates a CONNECT against the client's SETTINGS as received so far, without waiting for them, and
+    /// processes the control stream and request streams independently; a busy server can reset a CONNECT that
+    /// overtook the SETTINGS (H3_SETTINGS_ERROR, retried on the same connection) or reset it some other way before
+    /// responding (retried on a new connection). A CONNECT reset before any response started no session, so trying
+    /// again is safe. All attempts share the client's timeout.
     pub async fn connect(client: &Client, uri: Uri, headers: http::HeaderMap) -> Result<(Arc<Self>, http::response::Parts), Error> {
         let host = host_of(&uri)?.to_owned();
         let port = https_port(&uri)?;
-        let connection = client.quic_connect(&host, port).await?;
-        let (mut driver, mut requests) = h3_builder()
-            .build(h3_quinn::Connection::new(connection.clone()))
-            .await
-            .map_err(|e| Error::classify(&e, PQC_E_PROTOCOL))?;
-        tokio::spawn(async move {
-            let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
-        });
-
-        let request = || -> Result<Request<()>, Error> {
-            let mut builder = Request::builder().method(Method::CONNECT).uri(uri.clone());
-            *builder.headers_mut().unwrap() = headers.clone();
-            let mut request = builder.header(DRAFT02_HEADER, "1").body(()).map_err(|e| Error::argument(e.to_string()))?;
-            request.extensions_mut().insert(Protocol::WEB_TRANSPORT);
-            Ok(request)
+        let deadline = tokio::time::Instant::now() + client.timeout();
+        let timed_out = |resets: &[String]| {
+            let mut message = String::from("the WebTransport session request timed out");
+            if !resets.is_empty() {
+                message.push_str(&format!(" (CONNECT reset before a response: {})", resets.join(", ")));
+            }
+            Error::new(PQC_E_TIMEOUT, message)
         };
+        let mut resets = Vec::new();
 
-        let result = async {
-            // Kestrel checks a session against the client's SETTINGS as received so far: a CONNECT that overtakes the
-            // control stream is reset with H3_SETTINGS_ERROR. Retry it on the same connection a few times.
-            let mut attempt = 0u64;
-            loop {
-                attempt += 1;
-                let request = request()?;
-                let outcome = async {
-                    let mut stream = requests.send_request(request).await?;
-                    let response = stream.recv_response().await?;
-                    Ok::<_, h3::error::StreamError>((stream, response))
-                }
-                .await;
-                match outcome {
-                    Ok(r) => return Ok(r),
-                    Err(h3::error::StreamError::RemoteTerminate { code, .. })
-                        if code == h3::error::Code::H3_SETTINGS_ERROR && attempt < 5 =>
-                    {
-                        tokio::time::sleep(Duration::from_millis(20 * attempt)).await;
+        for connection_attempt in 1..=CONNECTION_ATTEMPTS {
+            let established = tokio::time::timeout_at(deadline, async {
+                let connection = client.quic_connect(&host, port).await?;
+                let (mut driver, requests) = h3_builder()
+                    .build(h3_quinn::Connection::new(connection.clone()))
+                    .await
+                    .map_err(|e| Error::classify(&e, PQC_E_PROTOCOL))?;
+                tokio::spawn(async move {
+                    let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
+                });
+                Ok::<_, Error>((connection, requests))
+            })
+            .await;
+            let (connection, mut requests) = match established {
+                Ok(r) => r?,
+                Err(_) => return Err(timed_out(&resets)),
+            };
+
+            let outcome = tokio::time::timeout_at(deadline, request_session(&mut requests, &uri, &headers, &mut resets)).await;
+            let (stream, response) = match outcome {
+                Ok(Ok(Some(r))) => r,
+                Ok(Ok(None)) => {
+                    connection.close(H3_NO_ERROR.into(), b"");
+                    if connection_attempt < CONNECTION_ATTEMPTS {
+                        tokio::time::sleep(Duration::from_millis(50 * u64::from(connection_attempt))).await;
                     }
-                    Err(e) => return Err(Error::classify(&e, PQC_E_PROTOCOL)),
+                    continue;
                 }
-            }
-        };
-        let (stream, response) = match tokio::time::timeout(client.timeout(), result).await {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => {
-                connection.close(H3_NO_ERROR.into(), b"");
-                return Err(e);
-            }
-            Err(_) => {
-                connection.close(H3_NO_ERROR.into(), b"");
-                return Err(Error::new(PQC_E_TIMEOUT, "the WebTransport session request timed out"));
-            }
-        };
+                Ok(Err(e)) => {
+                    connection.close(H3_NO_ERROR.into(), b"");
+                    return Err(e);
+                }
+                Err(_) => {
+                    connection.close(H3_NO_ERROR.into(), b"");
+                    return Err(timed_out(&resets));
+                }
+            };
+            return Self::establish(connection, requests, stream, response);
+        }
+        Err(Error::new(
+            PQC_E_PROTOCOL,
+            format!("the server reset the WebTransport session request before responding, {} times: {}", resets.len(), resets.join(", ")),
+        ))
+    }
+
+    fn establish(
+        connection: quinn::Connection,
+        requests: h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+        stream: h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
+        response: http::Response<()>,
+    ) -> Result<(Arc<Self>, http::response::Parts), Error> {
         let (parts, ()) = response.into_parts();
         if !parts.status.is_success() {
             connection.close(H3_NO_ERROR.into(), b"");
