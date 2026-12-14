@@ -1,0 +1,18 @@
+{{!-- Plain-text notices; triple braces so Handlebars does not HTML-escape license texts. --}}
+The following Rust crates are compiled into this library. Each is used under the license shown, whose full text
+(with the crate's copyright notice, where it has one) follows the list of crates it covers.
+
+{{#each overview}}
+  {{{name}}} ({{{id}}}): {{count}} crate(s)
+{{/each}}
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}}), used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+--------------------------------------------------------------------------------
+
+{{{text}}}
+{{/each}}

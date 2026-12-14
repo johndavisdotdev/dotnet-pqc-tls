@@ -1,0 +1,7 @@
+{{!-- One line per crate and license it is used under: "<name> <version> <SPDX id>". build-native.sh filters these
+      to the crates linked into the library and builds the package's license expression from the ids. --}}
+{{#each licenses}}
+{{#each used_by}}
+{{{crate.name}}} {{{crate.version}}} {{{../id}}}
+{{/each}}
+{{/each}}

@@ -19,9 +19,15 @@
 
 #if defined(_WIN32)
 #define PQC_EXPORT __declspec(dllexport)
-#define PQC_THREAD_LOCAL __declspec(thread)
 #else
 #define PQC_EXPORT __attribute__((visibility("default")))
+#endif
+
+// MSVC only: GCC and Clang targeting MinGW ignore __declspec(thread) (with a warning), which would make the
+// callback state below one process-wide global.
+#if defined(_MSC_VER)
+#define PQC_THREAD_LOCAL __declspec(thread)
+#else
 #define PQC_THREAD_LOCAL _Thread_local
 #endif
 

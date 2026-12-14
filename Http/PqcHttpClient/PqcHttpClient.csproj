@@ -11,4 +11,10 @@
       <ProjectReference Include="..\..\Crypto\PqcCrypto\PqcCrypto.csproj" />
     </ItemGroup>
 
+    <!-- NuGet package: see ../../eng/Packaging/NuGetPackage.targets. -->
+    <PropertyGroup>
+        <Description>HTTP client for .NET over post-quantum TLS (HTTP/1.1, HTTP/2, HTTP/3, WebTransport).</Description>
+    </PropertyGroup>
+    <Import Project="..\..\eng\Packaging\NuGetPackage.targets" />
+
 </Project>

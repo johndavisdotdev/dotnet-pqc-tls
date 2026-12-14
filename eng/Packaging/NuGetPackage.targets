@@ -1,0 +1,94 @@
+<!--
+  NuGet packaging for the dotnet-pqc-tls libraries, including their native libraries for every runtime identifier.
+  Import it at the end of a packable project, after its ProjectReference items:
+
+    <Import Project="..\..\eng\Packaging\NuGetPackage.targets" />
+
+  and list the native libraries the package carries, by base name (no lib prefix, no extension):
+
+    <ItemGroup>
+      <PqcPackageNativeLibrary Include="pqcmlkem" />
+    </ItemGroup>
+
+  Packing puts <prefix><name><extension> from $(PqcNativePackageDirectory)<rid>/ at runtimes/<rid>/native/ in the
+  package for each rid in $(PqcPackageRuntimeIdentifiers), and fails if any is missing: a package without its native
+  libraries would build fine and fail at run time. build-packages.ps1 builds those directories and runs the pack.
+
+  A package with native libraries also carries the licenses of the third-party code compiled into them: their texts
+  as THIRD-PARTY-NOTICES.txt at the package root, and their SPDX identifiers in its license expression (MIT, this
+  project's own license, AND each of them). Both come from $(PqcNativePackageDirectory)notices/<project name>.txt and
+  .license, which build-packages.ps1 writes (eng/Packaging/build-native.sh, notices); packing fails without them.
+
+  Properties (pass with -p:):
+    PqcPrebuiltNative=true          leave out the .cmakeproj/.cargoproj references (build-packages.ps1 sets it), so
+                                    packing builds only managed code and needs no Rust or CMake on the machine
+    PqcPackageRuntimeIdentifiers    default: linux-x64;linux-arm64;win-x64;osx-x64;osx-arm64
+    PqcNativePackageDirectory       default: dotnet-pqc-tls/artifacts/package-native/
+  Normal builds are unaffected.
+-->
+<Project>
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Authors>John Davis</Authors>
+    <Copyright>Copyright (c) 2026 John Davis</Copyright>
+    <!-- This project's own code. A package with native libraries replaces it below with its full expression. -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags Condition="'$(PackageTags)' == ''">post-quantum;pqc;tls;ml-kem;sqisign;qr-uov;cryptography</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <PqcPackageRuntimeIdentifiers Condition="'$(PqcPackageRuntimeIdentifiers)' == ''">linux-x64;linux-arm64;win-x64;osx-x64;osx-arm64</PqcPackageRuntimeIdentifiers>
+    <PqcNativePackageDirectory Condition="'$(PqcNativePackageDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\artifacts\package-native\</PqcNativePackageDirectory>
+    <PqcNativePackageDirectory>$([MSBuild]::NormalizeDirectory('$(PqcNativePackageDirectory)'))</PqcNativePackageDirectory>
+
+    <!-- The project name, not $(PackageId): that defaults later, in the SDK's targets. They are the same here. -->
+    <_PqcNoticesBase>$(PqcNativePackageDirectory)notices/$(MSBuildProjectName)</_PqcNoticesBase>
+
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PqcAddNativeLibrariesToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <!-- MIT AND the licenses of the code compiled into the native libraries, e.g. "MIT AND Apache-2.0". -->
+  <PropertyGroup Condition="Exists('$(_PqcNoticesBase).license')">
+    <PackageLicenseExpression>$([System.IO.File]::ReadAllText('$(_PqcNoticesBase).license').Trim())</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <!-- Packing from prebuilt native libraries: drop the native projects, which would otherwise build host-only copies. -->
+  <ItemGroup Condition="'$(PqcPrebuiltNative)' == 'true'">
+    <ProjectReference Remove="$(MSBuildThisFileDirectory)..\..\native\**\*.cmakeproj;$(MSBuildThisFileDirectory)..\..\native\**\*.cargoproj" />
+  </ItemGroup>
+
+  <Target Name="_PqcAddNativeLibrariesToPackage" Condition="'@(PqcPackageNativeLibrary)' != ''">
+    <ItemGroup>
+      <!-- Unescaped: on a command line the list arrives as linux-x64%3Bwin-x64 (a literal ; would split -p:). -->
+      <_PqcPackageRid Include="$([MSBuild]::Unescape($(PqcPackageRuntimeIdentifiers)))" />
+      <_PqcPackageRidInfo Include="@(_PqcPackageRid)" NativePrefix="" NativeExtension=".dll" PackagePath="runtimes/%(Identity)/native/"
+                          Condition="$([System.String]::Copy('%(Identity)').StartsWith('win-'))" />
+      <_PqcPackageRidInfo Include="@(_PqcPackageRid)" NativePrefix="lib" NativeExtension=".dylib" PackagePath="runtimes/%(Identity)/native/"
+                          Condition="$([System.String]::Copy('%(Identity)').StartsWith('osx-'))" />
+      <_PqcPackageRidInfo Include="@(_PqcPackageRid)" NativePrefix="lib" NativeExtension=".so" PackagePath="runtimes/%(Identity)/native/"
+                          Condition="$([System.String]::Copy('%(Identity)').StartsWith('linux-'))" />
+
+      <!-- One item per (rid, library): batching on PqcPackageNativeLibrary repeats every rid for each library. -->
+      <_PqcPackageNativeCandidate Include="@(_PqcPackageRidInfo)" Library="%(PqcPackageNativeLibrary.Identity)" />
+      <_PqcPackageNativeFile Include="@(_PqcPackageNativeCandidate->'$(PqcNativePackageDirectory)%(Identity)/%(NativePrefix)%(Library)%(NativeExtension)')" />
+    </ItemGroup>
+
+    <Error Condition="'@(_PqcPackageRidInfo->Count())' != '@(_PqcPackageRid->Count())'"
+           Text="PqcPackageRuntimeIdentifiers may only name win-*, osx-* and linux-* runtime identifiers: '$(PqcPackageRuntimeIdentifiers)'." />
+    <Error Condition="!Exists('%(_PqcPackageNativeFile.Identity)')"
+           Text="Native library for the package not found: %(_PqcPackageNativeFile.Identity). Build the native libraries first (build-packages.ps1), or pack fewer runtime identifiers with -p:PqcPackageRuntimeIdentifiers=..." />
+
+    <PropertyGroup>
+      <_PqcThirdPartyNotices>$(_PqcNoticesBase).txt</_PqcThirdPartyNotices>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_PqcThirdPartyNotices)') or !Exists('$(_PqcNoticesBase).license')"
+           Text="Third-party notices or license expression for the package not found: $(_PqcNoticesBase).txt/.license. Build the native libraries first (build-packages.ps1), which writes them." />
+
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_PqcPackageNativeFile)" />
+      <TfmSpecificPackageFile Include="$(_PqcThirdPartyNotices)" PackagePath="THIRD-PARTY-NOTICES.txt" />
+    </ItemGroup>
+  </Target>
+
+</Project>

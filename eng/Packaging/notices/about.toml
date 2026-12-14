@@ -1,0 +1,34 @@
+# cargo-about configuration for the third-party notices of the Rust libraries (pqcmlkem, pqctls).
+# Used by build-native.sh (notices); see https://github.com/EmbarkStudios/cargo-about.
+
+# Licenses we accept, in order of preference: for a dual-licensed crate ("MIT OR Apache-2.0") the first one listed
+# here is the license under which the crate is used and whose text is reproduced. A crate under a license missing
+# from this list fails the build (--fail), so a new dependency's license gets a deliberate look before shipping.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "ISC",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "MIT-0",
+    "CC0-1.0",
+    "Unlicense",
+    "OpenSSL",
+]
+
+# Every platform the packages ship for, so platform-specific dependencies are included.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+
+# Build scripts and dev/test dependencies are not part of the shipped libraries.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# tls_shim and mlkem_shim themselves (publish = false): they are this project, under its own MIT license.
+private = { ignore = true }

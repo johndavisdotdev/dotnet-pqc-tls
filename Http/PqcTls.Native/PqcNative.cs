@@ -13,12 +13,14 @@ public static unsafe class PqcNative
 
     /// <summary>
     /// The directory holding the signature libraries (libpqcsqisign_* and libpqcqruov_*) that libpqctls loads to sign
-    /// and verify. Defaults to the application's base directory, where the build copies them. Set it before the first
-    /// use of this library.
+    /// and verify. Defaults to the first native library directory of the application that has them: the application's
+    /// base directory (project builds, RID-specific publishes), or the <c>runtimes/&lt;rid&gt;/native</c> directory the
+    /// PqcCrypto.SQISign and PqcCrypto.QRUOV packages put them in for a RID-less build. Set it before the first use of
+    /// this library.
     /// </summary>
     public static string? SignatureLibraryDirectory
     {
-        get => signatureLibraryDirectory ?? AppContext.BaseDirectory;
+        get => signatureLibraryDirectory ?? DefaultSignatureLibraryDirectory();
         set
         {
             lock (InitLock)
@@ -38,6 +40,35 @@ public static unsafe class PqcNative
     {
         get => SignatureLibraryDirectory;
         set => SignatureLibraryDirectory = value;
+    }
+
+    private static string DefaultSignatureLibraryDirectory()
+    {
+        // Any one signature library: the packages and the build put them all in the same directory.
+        string probe = OperatingSystem.IsWindows() ? "pqcsqisign_p324_3.dll"
+            : OperatingSystem.IsMacOS() ? "libpqcsqisign_p324_3.dylib"
+            : "libpqcsqisign_p324_3.so";
+
+        string baseDirectory = AppContext.BaseDirectory;
+        if (File.Exists(Path.Combine(baseDirectory, probe)))
+        {
+            return baseDirectory;
+        }
+
+        // The host lists the native asset directories from the application's .deps.json here, for the current RID.
+        if (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") is string searchDirectories)
+        {
+            foreach (string directory in searchDirectories.Split(Path.PathSeparator,
+                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (File.Exists(Path.Combine(directory, probe)))
+                {
+                    return directory;
+                }
+            }
+        }
+
+        return baseDirectory;
     }
 
     /// <summary>Loads and initializes libpqctls; called by every entry point of this library.</summary>

@@ -26,4 +26,13 @@
         <ProjectReference Include="..\..\native\mlkem\MLKem.cargoproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     </ItemGroup>
 
+    <!-- NuGet package: see ../../eng/Packaging/NuGetPackage.targets. -->
+    <PropertyGroup>
+        <Description>Post-quantum X.509 certificates, keys and ML-KEM for .NET (SQIsign, QR-UOV, ML-KEM), with native libraries for Linux, Windows and macOS.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <PqcPackageNativeLibrary Include="pqcmlkem" />
+    </ItemGroup>
+    <Import Project="..\..\eng\Packaging\NuGetPackage.targets" />
+
 </Project>

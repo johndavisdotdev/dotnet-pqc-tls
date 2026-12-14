@@ -20,4 +20,15 @@
         <ProjectReference Include="..\..\native\the-sqisign\TheSQISign.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     </ItemGroup>
 
+    <!-- NuGet package: see ../../eng/Packaging/NuGetPackage.targets. -->
+    <PropertyGroup>
+        <Description>SQIsign post-quantum signatures (NIST levels I, III, V) for .NET, with native libraries for Linux, Windows and macOS.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <PqcPackageNativeLibrary Include="pqcsqisign_p324_3" />
+        <PqcPackageNativeLibrary Include="pqcsqisign_p500_27" />
+        <PqcPackageNativeLibrary Include="pqcsqisign_p664_17" />
+    </ItemGroup>
+    <Import Project="..\..\eng\Packaging\NuGetPackage.targets" />
+
 </Project>

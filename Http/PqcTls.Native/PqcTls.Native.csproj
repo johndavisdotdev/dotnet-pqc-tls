@@ -9,11 +9,21 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <!-- libpqctls (Rust, tls_shim) and the signature libraries it loads (libpqcsqisign_*, libpqcqruov_*): built by
-             these projects and copied next to the application. -->
+        <!-- libpqctls (Rust, tls_shim): built by this project and copied next to the application. -->
         <ProjectReference Include="..\..\native\tls_shim\TlsShim.cargoproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
-        <ProjectReference Include="..\..\native\the-sqisign\TheSQISign.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
-        <ProjectReference Include="..\..\native\qruov\QRUOV.cmakeproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+        <!-- The signature libraries libpqctls loads (libpqcsqisign_*, libpqcqruov_*) come with these projects, and with
+             their packages for a consumer of the PqcTls.Native package. -->
+        <ProjectReference Include="..\..\Crypto\PqcCrypto.SQISign\PqcCrypto.SQISign.csproj" />
+        <ProjectReference Include="..\..\Crypto\PqcCrypto.QRUOV\PqcCrypto.QRUOV.csproj" />
     </ItemGroup>
+
+    <!-- NuGet package: see ../../eng/Packaging/NuGetPackage.targets. -->
+    <PropertyGroup>
+        <Description>Post-quantum TLS 1.3, HTTP/1.1, HTTP/2, HTTP/3 and WebTransport transport for .NET (rustls with ML-KEM, HQC, SQIsign and QR-UOV), with native libraries for Linux, Windows and macOS.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <PqcPackageNativeLibrary Include="pqctls" />
+    </ItemGroup>
+    <Import Project="..\..\eng\Packaging\NuGetPackage.targets" />
 
 </Project>
