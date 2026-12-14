@@ -49,19 +49,13 @@ steps:
   - group: ":test_tube: Tests"
     key: tests
     steps:
-      - label: ":linux: Tests linux-{{matrix.arch}}"
-        key: tests-linux
+      - label: ":linux: Tests linux-x64"
+        key: tests-linux-x64
         agents:
-          queue: "{{matrix.queue}}"
-        matrix:
-          setup:
-            arch: [x64]
-            queue: [linux-large]
-          adjustments:
-            - with: { arch: arm64, queue: linux-arm64-large }
+          queue: linux-large
         command: eng/ci/test-docker.sh
         cache:
-          name: "tests-linux-{{matrix.arch}}-$PQC_CACHE_SCOPE"
+          name: "tests-linux-x64-$PQC_CACHE_SCOPE"
           paths:
             - .cache
             - native/mlkem/target
@@ -74,7 +68,31 @@ steps:
               files: "artifacts/test-results/junit/*.xml"
               format: junit
               tags:
-                - "platform=linux-{{matrix.arch}}"
+                - "platform=linux-x64"
+        artifact_paths:
+          - "artifacts/test-results/**/*"
+        timeout_in_minutes: 90
+
+      - label: ":linux: Tests linux-arm64"
+        key: tests-linux-arm64
+        agents:
+          queue: linux-arm64-large
+        command: eng/ci/test-docker.sh
+        cache:
+          name: "tests-linux-arm64-$PQC_CACHE_SCOPE"
+          paths:
+            - .cache
+            - native/mlkem/target
+            - native/tls_shim/target
+          size: 40g
+        secrets:
+          BUILDKITE_ANALYTICS_TOKEN: TEST_ENGINE_TOKEN
+        plugins:
+          - test-collector#v1.12.0:
+              files: "artifacts/test-results/junit/*.xml"
+              format: junit
+              tags:
+                - "platform=linux-arm64"
         artifact_paths:
           - "artifacts/test-results/**/*"
         timeout_in_minutes: 90
